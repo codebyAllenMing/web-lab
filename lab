@@ -1,0 +1,477 @@
+#!/usr/bin/env bash
+# web-lab CLI — the only script in this repo.
+# Handles what must be exact and repeatable: shared PostgreSQL, HTTPS certs, INDEX.md, checks.
+# Written for macOS bash 3.2 (no associative arrays, no mapfile).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+EXP_DIR="$ROOT/experiments"
+TAGS_FILE="$ROOT/infra/tags.txt"
+CERT_DIR="$ROOT/infra/certs"
+INDEX_FILE="$ROOT/INDEX.md"
+
+PG_FORMULA="postgresql@18"
+PG_BIN="/opt/homebrew/opt/$PG_FORMULA/bin"
+PG_DATA="/opt/homebrew/var/$PG_FORMULA"
+PG_PORT=5440
+PG_HOST=localhost
+
+ROLE_OWNER=lab
+ROLE_WRITER=lab_writer
+ROLE_READER=lab_reader
+
+STATUSES="in-progress done abandoned"
+
+# ---------- helpers ----------
+
+die() { printf 'lab: %s\n' "$*" >&2; exit 1; }
+info() { printf '%s\n' "$*"; }
+step() { printf '▶ %s\n' "$*"; }
+
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' not found. $2"; }
+
+confirm() {
+	local answer
+	printf '%s [y/N] ' "$1"
+	read -r answer
+	[ "$answer" = "y" ] || [ "$answer" = "Y" ]
+}
+
+pg_ready() { "$PG_BIN/pg_isready" -q -h "$PG_HOST" -p "$PG_PORT" 2>/dev/null; }
+
+require_pg() {
+	[ -x "$PG_BIN/psql" ] || die "$PG_FORMULA is not installed. Run: brew install $PG_FORMULA pgvector"
+	pg_ready || die "PostgreSQL is not running on port $PG_PORT. Run: ./lab db start"
+}
+
+# Superuser = the macOS user that Homebrew's initdb created (local trust auth).
+psql_admin() { "$PG_BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$PG_HOST" -p "$PG_PORT" -d "${1:-postgres}" "${@:2}"; }
+
+db_name() {
+	local n="$1"
+	[[ "$n" =~ ^[0-9]{4}$ ]] || die "experiment number must be 4 digits, got '$n'"
+	printf 'exp_%s' "$n"
+}
+
+experiment_path() {
+	local n="$1" match
+	match=$(find "$EXP_DIR" -mindepth 1 -maxdepth 1 -type d -name "${n}-*" | head -n 1)
+	printf '%s' "$match"
+}
+
+db_exists() {
+	[ "$(psql_admin postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$1'")" = "1" ]
+}
+
+# ---------- setup ----------
+
+cmd_setup() {
+	step "Checking tools"
+	[ -x "$PG_BIN/postgres" ] || die "$PG_FORMULA is not installed. Run: brew install $PG_FORMULA pgvector"
+	need mkcert "Run: brew install mkcert && mkcert -install"
+	if ! command -v flyway >/dev/null 2>&1; then
+		info "  (flyway not installed — needed only by './lab db reset'. Run: brew install flyway)"
+	fi
+
+	step "Configuring PostgreSQL (port $PG_PORT, localhost only)"
+	local conf="$PG_DATA/postgresql.conf"
+	[ -f "$conf" ] || die "PostgreSQL data directory not found: $PG_DATA"
+	if ! grep -q '^# web-lab$' "$conf"; then
+		{
+			printf '\n# web-lab\n'
+			printf "port = %s\n" "$PG_PORT"
+			printf "listen_addresses = 'localhost'\n"
+		} >>"$conf"
+		info "  appended web-lab settings to postgresql.conf"
+	else
+		info "  already configured"
+	fi
+
+	if pg_ready; then
+		info "  PostgreSQL already running"
+	else
+		cmd_db_start
+	fi
+
+	step "Creating roles"
+	psql_admin postgres <<-SQL
+		DO \$\$
+		BEGIN
+			IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$ROLE_OWNER') THEN
+				CREATE ROLE $ROLE_OWNER LOGIN PASSWORD '$ROLE_OWNER';
+			END IF;
+			IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$ROLE_WRITER') THEN
+				CREATE ROLE $ROLE_WRITER LOGIN PASSWORD '$ROLE_WRITER';
+			END IF;
+			IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$ROLE_READER') THEN
+				CREATE ROLE $ROLE_READER LOGIN PASSWORD '$ROLE_READER';
+			END IF;
+		END
+		\$\$;
+	SQL
+	info "  $ROLE_OWNER, $ROLE_WRITER, $ROLE_READER ready"
+
+	step "Generating HTTPS certificate for localhost"
+	mkdir -p "$CERT_DIR"
+	if [ -f "$CERT_DIR/localhost.pem" ] && [ -f "$CERT_DIR/localhost-key.pem" ]; then
+		info "  already exists ($CERT_DIR)"
+	else
+		mkcert -cert-file "$CERT_DIR/localhost.pem" -key-file "$CERT_DIR/localhost-key.pem" \
+			localhost 127.0.0.1 ::1 >/dev/null 2>&1
+		info "  created $CERT_DIR/localhost.pem"
+	fi
+
+	step "Installing git pre-commit hook"
+	if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+		git -C "$ROOT" config core.hooksPath .githooks
+		info "  core.hooksPath = .githooks"
+	else
+		info "  not a git repository, skipped"
+	fi
+
+	info "Done."
+}
+
+# ---------- db ----------
+
+cmd_db_start() {
+	[ -x "$PG_BIN/postgres" ] || die "$PG_FORMULA is not installed. Run: brew install $PG_FORMULA pgvector"
+	if pg_ready; then info "PostgreSQL is already running on $PG_PORT"; return; fi
+	# 'run' starts now without registering a login item (no auto-start at boot).
+	brew services run "$PG_FORMULA" >/dev/null
+	local _
+	for _ in $(seq 1 30); do
+		pg_ready && { info "PostgreSQL running on $PG_HOST:$PG_PORT"; return; }
+		sleep 0.5
+	done
+	die "PostgreSQL did not become ready on port $PG_PORT (see $PG_DATA/../log or 'brew services info $PG_FORMULA')"
+}
+
+cmd_db_stop() {
+	brew services stop "$PG_FORMULA" >/dev/null 2>&1 || true
+	info "PostgreSQL stopped"
+}
+
+cmd_db_status() {
+	if pg_ready; then
+		info "running on $PG_HOST:$PG_PORT"
+	else
+		info "stopped"
+	fi
+}
+
+create_database() {
+	local db="$1"
+	psql_admin postgres -c "CREATE DATABASE $db OWNER $ROLE_OWNER"
+	psql_admin "$db" <<-SQL
+		CREATE EXTENSION IF NOT EXISTS vector;
+		GRANT USAGE ON SCHEMA public TO $ROLE_WRITER, $ROLE_READER;
+		ALTER DEFAULT PRIVILEGES FOR ROLE $ROLE_OWNER IN SCHEMA public
+			GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO $ROLE_WRITER;
+		ALTER DEFAULT PRIVILEGES FOR ROLE $ROLE_OWNER IN SCHEMA public
+			GRANT USAGE, SELECT ON SEQUENCES TO $ROLE_WRITER;
+		ALTER DEFAULT PRIVILEGES FOR ROLE $ROLE_OWNER IN SCHEMA public
+			GRANT SELECT ON TABLES TO $ROLE_READER;
+		ALTER DEFAULT PRIVILEGES FOR ROLE $ROLE_OWNER IN SCHEMA public
+			GRANT SELECT ON SEQUENCES TO $ROLE_READER;
+		ALTER DEFAULT PRIVILEGES FOR ROLE $ROLE_OWNER IN SCHEMA public
+			GRANT EXECUTE ON FUNCTIONS TO $ROLE_WRITER, $ROLE_READER;
+	SQL
+}
+
+drop_database() {
+	psql_admin postgres -c "DROP DATABASE IF EXISTS $1 WITH (FORCE)"
+}
+
+cmd_db_new() {
+	local n="${1:-}" db
+	[ -n "$n" ] || die "usage: ./lab db new NNNN"
+	db=$(db_name "$n")
+	require_pg
+	db_exists "$db" && die "$db already exists"
+	create_database "$db"
+	info "Created $db (owner $ROLE_OWNER, pgvector enabled, writer/reader privileges set)"
+}
+
+cmd_db_drop() {
+	local n="${1:-}" force="${2:-}" db
+	[ -n "$n" ] || die "usage: ./lab db drop NNNN [-y]"
+	db=$(db_name "$n")
+	require_pg
+	db_exists "$db" || die "$db does not exist"
+	if [ "$force" != "-y" ]; then
+		confirm "Drop database $db? All its data will be lost." || { info "Cancelled"; return; }
+	fi
+	drop_database "$db"
+	info "Dropped $db"
+}
+
+cmd_db_reset() {
+	local n="${1:-}" force="${2:-}" db exp db_dir
+	[ -n "$n" ] || die "usage: ./lab db reset NNNN [-y]"
+	db=$(db_name "$n")
+	require_pg
+	exp=$(experiment_path "$n")
+	[ -n "$exp" ] || die "no experiment folder experiments/${n}-*"
+	db_dir="$exp/db"
+	[ -d "$db_dir/migrations" ] || die "no migrations folder: ${db_dir#"$ROOT"/}/migrations"
+	need flyway "Run: brew install flyway"
+
+	if db_exists "$db" && [ "$force" != "-y" ]; then
+		confirm "Reset $db? It will be dropped and rebuilt from migrations." || { info "Cancelled"; return; }
+	fi
+
+	step "Recreating $db"
+	drop_database "$db"
+	create_database "$db"
+
+	step "Running Flyway migrations"
+	flyway -q \
+		-url="jdbc:postgresql://$PG_HOST:$PG_PORT/$db" \
+		-user="$ROLE_OWNER" -password="$ROLE_OWNER" \
+		-locations="filesystem:$db_dir/migrations" \
+		-cleanDisabled=true \
+		migrate
+
+	if [ -f "$db_dir/seed.sql" ]; then
+		step "Running seed.sql"
+		PGPASSWORD="$ROLE_OWNER" "$PG_BIN/psql" -X -q -v ON_ERROR_STOP=1 \
+			-h "$PG_HOST" -p "$PG_PORT" -U "$ROLE_OWNER" -d "$db" -f "$db_dir/seed.sql"
+	fi
+
+	step "Writing schema snapshot"
+	PGPASSWORD="$ROLE_OWNER" "$PG_BIN/pg_dump" --schema-only --no-owner --no-privileges \
+		--exclude-table=flyway_schema_history \
+		-h "$PG_HOST" -p "$PG_PORT" -U "$ROLE_OWNER" "$db" \
+		| grep -Ev '^-- Dumped (from|by)|^\\(un)?restrict ' >"$db_dir/schema.sql"
+	info "Done: $db rebuilt, ${db_dir#"$ROOT"/}/schema.sql updated"
+}
+
+cmd_db_list() {
+	require_pg
+	psql_admin postgres -tAc "SELECT datname FROM pg_database WHERE datname LIKE 'exp\\_%' ORDER BY datname"
+}
+
+cmd_db_psql() {
+	local n="${1:-}" role="${2:-$ROLE_OWNER}" db
+	[ -n "$n" ] || die "usage: ./lab db psql NNNN [lab|lab_writer|lab_reader]"
+	db=$(db_name "$n")
+	require_pg
+	PGPASSWORD="$role" exec "$PG_BIN/psql" -h "$PG_HOST" -p "$PG_PORT" -U "$role" -d "$db"
+}
+
+cmd_db_prune() {
+	require_pg
+	local orphans="" db n
+	for db in $(psql_admin postgres -tAc "SELECT datname FROM pg_database WHERE datname ~ '^exp_[0-9]{4}$'"); do
+		n="${db#exp_}"
+		[ -z "$(experiment_path "$n")" ] && orphans="$orphans $db"
+	done
+	if [ -z "$orphans" ]; then info "Nothing to prune"; return; fi
+	info "Databases without an experiment folder:"
+	for db in $orphans; do info "  $db"; done
+	confirm "Drop all of them?" || { info "Cancelled"; return; }
+	for db in $orphans; do drop_database "$db"; info "Dropped $db"; done
+}
+
+cmd_db() {
+	local sub="${1:-}"
+	shift || true
+	case "$sub" in
+		start) cmd_db_start ;;
+		stop) cmd_db_stop ;;
+		status) cmd_db_status ;;
+		new) cmd_db_new "$@" ;;
+		drop) cmd_db_drop "$@" ;;
+		reset) cmd_db_reset "$@" ;;
+		list) cmd_db_list ;;
+		psql) cmd_db_psql "$@" ;;
+		prune) cmd_db_prune ;;
+		*) die "usage: ./lab db start|stop|status|new|drop|reset|list|psql|prune" ;;
+	esac
+}
+
+# ---------- README front matter ----------
+
+# Prints the value of a front-matter key from a README (empty if missing).
+fm_get() {
+	awk -v key="$2" '
+		NR == 1 && $0 != "---" { exit }
+		NR > 1 && $0 == "---" { exit }
+		NR > 1 {
+			split($0, parts, ":")
+			if (parts[1] == key) {
+				value = substr($0, length(key) + 2)
+				sub(/^[ \t]+/, "", value)
+				sub(/[ \t]+$/, "", value)
+				print value
+				exit
+			}
+		}
+	' "$1"
+}
+
+# "[a, b, c]" -> "a b c"
+fm_tags() { printf '%s' "$1" | sed -e 's/^\[//' -e 's/\]$//' -e 's/,/ /g' | tr -s ' ' | sed -e 's/^ //' -e 's/ $//'; }
+
+experiment_dirs() {
+	find "$EXP_DIR" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | sort
+}
+
+vocabulary() { grep -v '^[[:space:]]*#' "$TAGS_FILE" | grep -v '^[[:space:]]*$' | tr -d ' \t'; }
+
+# ---------- index ----------
+
+render_index() {
+	local dir name num topic readme date tags status summary tag_cell
+	printf '# Index\n\n'
+	printf '> Generated by `./lab index` from each experiment'"'"'s README front matter. Do not edit by hand.\n\n'
+	printf '## Experiments\n\n'
+	printf '| # | Experiment | Date | Tags | Status | Summary |\n'
+	printf '|---|---|---|---|---|---|\n'
+	for dir in $(experiment_dirs); do
+		name=$(basename "$dir")
+		num="${name%%-*}"
+		topic="${name#*-}"
+		readme="$dir/README.md"
+		date="" tags="" status="" summary=""
+		if [ -f "$readme" ]; then
+			date=$(fm_get "$readme" date)
+			tags=$(fm_tags "$(fm_get "$readme" tags)")
+			status=$(fm_get "$readme" status)
+			summary=$(fm_get "$readme" summary)
+		fi
+		tag_cell=""
+		for t in $tags; do tag_cell="$tag_cell\`$t\` "; done
+		tag_cell="${tag_cell% }"
+		printf '| %s | [%s](experiments/%s) | %s | %s | %s | %s |\n' \
+			"$num" "$topic" "$name" "$date" "$tag_cell" "$status" "${summary//|/\\|}"
+	done
+	printf '\n## Tag vocabulary\n\n'
+	printf 'Source: [infra/tags.txt](infra/tags.txt). Only these tags may be used.\n\n'
+	vocabulary | sed 's/^/`/; s/$/`/' | paste -sd ' ' -
+}
+
+cmd_index() {
+	render_index >"$INDEX_FILE"
+	info "INDEX.md updated ($(experiment_dirs | wc -l | tr -d ' ') experiments)"
+}
+
+# ---------- check ----------
+
+cmd_check() {
+	local errors=0 dir name num topic readme key value tags status date seen="" vocab
+	fail() { printf '  ✗ %s\n' "$*"; errors=$((errors + 1)); }
+
+	vocab=" $(vocabulary | tr '\n' ' ') "
+
+	for dir in $(experiment_dirs); do
+		name=$(basename "$dir")
+		if ! [[ "$name" =~ ^[0-9]{4}-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+			fail "$name: folder name must be NNNN-kebab-case-topic"
+			continue
+		fi
+		num="${name%%-*}"
+		topic="${name#*-}"
+		case " $seen " in
+			*" $num "*) fail "$name: number $num is used more than once" ;;
+		esac
+		seen="$seen $num"
+
+		readme="$dir/README.md"
+		if [ ! -f "$readme" ]; then fail "$name: missing README.md"; continue; fi
+		[ -f "$dir/NOTES.md" ] || fail "$name: missing NOTES.md"
+		[ "$(head -n 1 "$readme")" = "---" ] || { fail "$name: README.md must start with front matter (---)"; continue; }
+
+		for key in title date tags status summary; do
+			value=$(fm_get "$readme" "$key")
+			[ -n "$value" ] || [ "$key" = "summary" ] || fail "$name: front matter '$key' is missing"
+		done
+
+		value=$(fm_get "$readme" title)
+		[ -z "$value" ] || [ "$value" = "$topic" ] || fail "$name: title '$value' must equal the folder topic '$topic'"
+
+		date=$(fm_get "$readme" date)
+		[ -z "$date" ] || [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail "$name: date must be YYYY-MM-DD"
+
+		status=$(fm_get "$readme" status)
+		case " $STATUSES " in
+			*" $status "*) ;;
+			*) [ -z "$status" ] || fail "$name: status '$status' must be one of: $STATUSES" ;;
+		esac
+		if [ "$status" = "done" ] || [ "$status" = "abandoned" ]; then
+			[ -n "$(fm_get "$readme" summary)" ] || fail "$name: status is '$status' but summary is empty"
+		fi
+
+		tags=$(fm_tags "$(fm_get "$readme" tags)")
+		for t in $tags; do
+			case "$vocab" in
+				*" $t "*) ;;
+				*) fail "$name: tag '$t' is not in infra/tags.txt" ;;
+			esac
+		done
+	done
+
+	if [ ! -f "$INDEX_FILE" ] || ! diff -q <(render_index) "$INDEX_FILE" >/dev/null; then
+		fail "INDEX.md is out of date — run ./lab index"
+	fi
+
+	if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+		local f
+		while IFS= read -r f; do
+			[ -n "$f" ] || continue
+			case "$f" in
+				*.env.example) ;;
+				.env | */.env | *.env.*) fail "tracked secret file: $f" ;;
+				*.pem | *.key | *.p12 | *.pfx) fail "tracked key/certificate file: $f" ;;
+				infra/certs/*) fail "tracked certificate: $f" ;;
+				*appsettings.Development.json | *appsettings.Local.json) fail "tracked local settings: $f" ;;
+			esac
+		done < <(
+			{
+				git -C "$ROOT" ls-files
+				git -C "$ROOT" diff --cached --name-only --diff-filter=ACMR
+			} | sort -u
+		)
+	fi
+
+	if [ "$errors" -gt 0 ]; then
+		printf 'lab check: %d problem(s)\n' "$errors" >&2
+		exit 1
+	fi
+	info "lab check: OK"
+}
+
+# ---------- main ----------
+
+usage() {
+	cat <<-'EOF'
+		Usage: ./lab <command>
+
+		  setup                      First-time setup: PG port 5440, roles, HTTPS cert, git hook
+		  db start|stop|status       Start / stop the shared PostgreSQL (no auto-start at login)
+		  db new NNNN                Create exp_NNNN (pgvector + writer/reader privileges)
+		  db drop NNNN [-y]          Drop exp_NNNN
+		  db reset NNNN [-y]         Drop, recreate, run Flyway migrations + seed, write schema.sql
+		  db list                    List experiment databases
+		  db psql NNNN [role]        Open psql (role: lab | lab_writer | lab_reader)
+		  db prune                   Drop databases whose experiment folder no longer exists
+		  index                      Regenerate INDEX.md
+		  check                      Mechanical checks (also run by the pre-commit hook)
+	EOF
+}
+
+main() {
+	local cmd="${1:-}"
+	shift || true
+	case "$cmd" in
+		setup) cmd_setup ;;
+		db) cmd_db "$@" ;;
+		index) cmd_index ;;
+		check) cmd_check ;;
+		"" | -h | --help | help) usage ;;
+		*) usage; exit 1 ;;
+	esac
+}
+
+main "$@"

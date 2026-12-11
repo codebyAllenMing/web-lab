@@ -1,0 +1,51 @@
+# Tag vocabulary for experiment READMEs. One tag per line, lowercase kebab-case.
+# Only tags listed here may be used. Add a new tag here before using it.
+
+# Languages / runtimes
+dotnet
+python
+java
+node
+typescript
+dart
+
+# Frontend frameworks
+react
+vue
+angular
+nextjs
+astro
+svelte
+flutter
+
+# Backend frameworks
+aspnet
+fastapi
+spring
+
+# Data
+pg
+pgvector
+redis
+mssql
+sqlite
+flyway
+dapper
+ef-core
+stored-procedure
+
+# Topics
+auth
+oauth
+realtime
+signalr
+websocket
+webrtc
+media
+https
+pwa
+css
+animation
+testing
+performance
+ai
