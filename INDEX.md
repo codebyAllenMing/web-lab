@@ -6,9 +6,11 @@
 
 | # | Experiment | Date | Tags | Status | Summary |
 |---|---|---|---|---|---|
+| 0001 | [point-splat-renderer](experiments/0001-point-splat-renderer) | 2026-12-11 | `typescript` `react` `canvas` `animation` `performance` | done | A hand-written CPU point-splat renderer on Canvas 2D ImageData held 60 fps on an M2 up to about 319 k points per frame at 256x144 (5.9 taps per point) and 426 k at 128x72 (2.2 taps per point), with splatting 63-74 % of the frame; frame times read from the live loop were sometimes several times the back-to-back bench, for a reason that was not identified. |
+| 0002 | [audio-clock-sync](experiments/0002-audio-clock-sync) | 2026-12-11 | `typescript` `react` `web-audio` `media` `animation` | done | Driving canvas visuals from the audio clock put each note's first frame about one frame or less from its scheduled time, measured at rAF callback time (display delay not measured); the value to compensate is outputLatency (32 ms here), getOutputTimestamp() is the smoother clock, and on a 60 Hz display with no dropped frames the naive rAF clocks did not drift in 69 s but broke on a pause. |
 
 ## Tag vocabulary
 
 Source: [infra/tags.txt](infra/tags.txt). Only these tags may be used.
 
-`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `flutter` `aspnet` `fastapi` `spring` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `animation` `testing` `performance` `ai`
+`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `flutter` `aspnet` `fastapi` `spring` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `canvas` `web-audio` `animation` `testing` `performance` `ai`

@@ -45,6 +45,8 @@ media
 https
 pwa
 css
+canvas
+web-audio
 animation
 testing
 performance
