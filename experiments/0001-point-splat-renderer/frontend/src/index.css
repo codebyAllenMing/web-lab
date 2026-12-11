@@ -65,3 +65,28 @@ button.on {
 	border-color: #c98a3c;
 	color: #ffd9a0;
 }
+
+.status {
+	width: 896px;
+	max-width: 100%;
+	white-space: pre;
+	color: #ffd9a0;
+}
+
+.toggles {
+	flex-wrap: wrap;
+}
+
+.time {
+	flex: 1;
+}
+
+.time input {
+	flex: 1;
+	accent-color: #c98a3c;
+}
+
+button:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}

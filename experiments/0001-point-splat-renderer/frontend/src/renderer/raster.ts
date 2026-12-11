@@ -2,6 +2,7 @@
 //
 // Pipeline per frame:
 //   project()        world points -> screen scratch buffer (sx, sy, viewZ, sizePx)
+//   hide()           optional: drop a range of projected points (object toggles)
 //   clear()
 //   splatOpaque()    depth-tested, nearest point wins, writes colour
 //   splatEmissive()  depth-tested against the opaque depth (read only), additive, soft falloff
@@ -123,14 +124,19 @@ export function project(
 	}
 }
 
+/** Marks the projected points [start, end) as not drawn (same marker as "behind the near plane"). */
+export function hide(scr: Float32Array, start: number, end: number): void {
+	for (let o = start * 4 + 2; o < end * 4; o += 4) scr[o] = 0;
+}
+
 const MAX_OPAQUE_SIDE = 16;
 
 /**
  * Opaque points: square footprint of `ceil(sizePx)` pixels (at least 1), per-pixel depth test, nearest wins.
- * Colour is `base + lampOn * lamp` (col stride 6) and is only computed for points that win a pixel.
+ * `col` is the lit colour of the frame (stride 3, see scene/lighting.ts relight()).
  * Returns the number of pixel taps visited.
  */
-export function splatOpaque(r: Raster, scr: Float32Array, col: Float32Array, count: number, lampOn: number): number {
+export function splatOpaque(r: Raster, scr: Float32Array, col: Float32Array, count: number): number {
 	const { w, h, acc, depth } = r;
 	let taps = 0;
 	for (let i = 0, o = 0; i < count; i++, o += 4) {
@@ -149,20 +155,15 @@ export function splatOpaque(r: Raster, scr: Float32Array, col: Float32Array, cou
 		if (x1 > w) x1 = w;
 		if (y1 > h) y1 = h;
 		if (x0 >= x1 || y0 >= y1) continue;
-		let cr = -1;
-		let cg = 0;
-		let cb = 0;
+		const c = i * 3;
+		const cr = col[c];
+		const cg = col[c + 1];
+		const cb = col[c + 2];
 		for (let y = y0; y < y1; y++) {
 			const row = y * w;
 			for (let x = x0; x < x1; x++) {
 				const idx = row + x;
 				if (z < depth[idx]) {
-					if (cr < 0) {
-						const c = i * 6;
-						cr = col[c] + lampOn * col[c + 3];
-						cg = col[c + 1] + lampOn * col[c + 4];
-						cb = col[c + 2] + lampOn * col[c + 5];
-					}
 					depth[idx] = z;
 					const a = idx * 3;
 					acc[a] = cr;

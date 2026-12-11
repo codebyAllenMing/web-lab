@@ -50,3 +50,16 @@ export function basis(n: V3): [V3, V3] {
 	const e2 = cross(n, e1);
 	return [e1, e2];
 }
+
+export function clamp01(x: number): number {
+	return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+
+export function lerp(a: number, b: number, t: number): number {
+	return a + (b - a) * t;
+}
+
+/** Cheap deterministic hash of two numbers into [0, 1). Build-time only (procedural textures). */
+export function hash2(a: number, b: number): number {
+	return fract(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
+}
