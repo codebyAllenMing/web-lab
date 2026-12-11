@@ -45,7 +45,7 @@ require_pg() {
 }
 
 # Superuser = the macOS user that Homebrew's initdb created (local trust auth).
-psql_admin() { "$PG_BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$PG_HOST" -p "$PG_PORT" -d "${1:-postgres}" "${@:2}"; }
+psql_admin() { PGOPTIONS="-c client_min_messages=warning" "$PG_BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$PG_HOST" -p "$PG_PORT" -d "${1:-postgres}" "${@:2}"; }
 
 db_name() {
 	local n="$1"
