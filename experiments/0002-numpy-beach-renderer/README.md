@@ -16,7 +16,7 @@ horizon. A generated reference image (`reference/`) is the target the renderer a
 
 ## How to run
 
-Not written yet.
+Not written yet. Environment: `uv sync` (Python 3.13, numpy, pillow).
 
 ## Conclusion
 
@@ -25,4 +25,4 @@ Not reached yet.
 ## Status
 
 In progress: scene, script and reference images agreed; the plan for the core, the objects and the agents
-is in `NOTES.md`. No code yet.
+is in `NOTES.md`. Phase 0 (Python environment with `uv`) done; no renderer code yet.

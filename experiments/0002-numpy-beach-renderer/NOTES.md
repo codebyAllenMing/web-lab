@@ -247,6 +247,16 @@ Acceptance:
 - A first single-frond demo looked eerie to the user: a lone frond floating, bent within its own plane like a
   swimming snake, with one-pixel leaflets crawling. Do not repeat those.
 
+## Phase 0 (done, 2026-12-13)
+
+- `uv` 0.12, CPython 3.13.13, `numpy` 2.5.5, `pillow` 13.0.0, locked in `uv.lock`.
+- `[tool.uv] package = false`: `beach/` and `tools/` are run with `uv run python -m ...` from this folder, not
+  installed, so no build backend.
+- `out/` is ignored by this folder's `.gitignore`.
+- Pitfall: a global gitignore may list `.python-version`; the repo `.gitignore` now re-includes it.
+- Not decided yet: indentation for Python code (tabs as in the user's other languages, or PEP 8 spaces).
+  Settle before the phase 1 brief.
+
 ## Open questions
 
 - None blocking phase 0 and 1.

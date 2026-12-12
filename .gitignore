@@ -34,6 +34,8 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+# uv picks the interpreter from it; keep it tracked even if a global gitignore drops it
+!.python-version
 
 # Java
 target/

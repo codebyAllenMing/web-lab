@@ -156,9 +156,23 @@ Reference: experiment 0001. Older experiments are not converted unless the user 
 - Call a PostgreSQL function with plain SQL: `select * from fn_name(@p)`. **Npgsql's `CommandType.StoredProcedure` sends `CALL` and only works for procedures.**
 - Local secrets: `dotnet user-secrets` (never `appsettings.Development.json` with real values).
 
-### Python, Java
+### Python
 
-Not defined yet. Add conventions here the first time they are used (coordinator).
+- **`uv`** manages the interpreter, the virtual environment and dependencies. No pip, venv, Poetry or conda.
+- Commit `pyproject.toml`, `uv.lock` and `.python-version` (the root `.gitignore` re-includes it, since global
+  gitignores often drop it). `.venv/` is never committed.
+- Pin the minor version: `.python-version` holds e.g. `3.13`, `requires-python = ">=3.13,<3.14"`.
+- Dependencies are named in the dispatch brief; adding another one needs the user's OK.
+- Code that is run, not installed: set `[tool.uv] package = false` and run modules from the experiment folder
+  with `uv run python -m pkg.module`. Use absolute imports from the experiment root (`from beach.camera import …`).
+- Run everything through `uv run …`; it syncs the environment from the lockfile first.
+- Names: functions, variables, modules, files in snake_case; classes in PascalCase. Data that crosses a
+  boundary (DB columns, JSON, Pydantic schemas) is camelCase, as in the other languages.
+- Reference: experiment 0002.
+
+### Java
+
+Not defined yet. Add conventions here the first time it is used (coordinator).
 
 ### Flutter and other client apps
 
