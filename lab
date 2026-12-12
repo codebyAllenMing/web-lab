@@ -442,6 +442,81 @@ cmd_check() {
 	info "lab check: OK"
 }
 
+# ---------- clean ----------
+
+# Directory names that hold only regenerable output (install, build, cache). Kept in step with
+# the build sections of .gitignore. `.env` and certificates are ignored too but are not output:
+# they are never listed here.
+CLEAN_NAMES="node_modules dist build .next .angular .vite coverage bin obj __pycache__ .venv venv .pytest_cache target .gradle .dart_tool"
+
+# Prints the removable directories of one experiment, one per line. A directory qualifies only if
+# git ignores it and tracks nothing inside it, so a real source folder that happens to be called
+# `bin` or `build` is left alone.
+clean_targets() {
+	local dir="$1" expr="" name path
+	for name in $CLEAN_NAMES; do
+		expr="$expr -o -name $name"
+	done
+	# shellcheck disable=SC2086
+	find "$dir" -type d \( ${expr# -o } \) -prune -print | sort | while IFS= read -r path; do
+		git -C "$ROOT" check-ignore -q "$path" || continue
+		[ -z "$(git -C "$ROOT" ls-files -- "$path" | head -n 1)" ] || continue
+		printf '%s\n' "$path"
+	done
+}
+
+cmd_clean() {
+	local apply=0 number="" arg dir status path kb total=0 count=0 skipped=0 dirs
+	for arg in "$@"; do
+		case "$arg" in
+			--apply) apply=1 ;;
+			[0-9][0-9][0-9][0-9]) number="$arg" ;;
+			*) die "clean: unknown argument '$arg' (usage: ./lab clean [NNNN] [--apply])" ;;
+		esac
+	done
+
+	if [ -n "$number" ]; then
+		dirs=$(experiment_path "$number")
+		[ -n "$dirs" ] || die "no experiment folder for $number"
+	else
+		# Without a number only finished experiments are cleaned: one in progress is in use.
+		dirs=""
+		while IFS= read -r dir; do
+			status=$(fm_get "$dir/README.md" status 2>/dev/null || true)
+			if [ "$status" = "done" ] || [ "$status" = "abandoned" ]; then
+				dirs="$dirs$dir"$'\n'
+			else
+				skipped=$((skipped + 1))
+			fi
+		done < <(experiment_dirs)
+	fi
+
+	while IFS= read -r dir; do
+		[ -n "$dir" ] || continue
+		while IFS= read -r path; do
+			[ -n "$path" ] || continue
+			kb=$(du -sk "$path" | cut -f1)
+			total=$((total + kb))
+			count=$((count + 1))
+			printf '%8s MB  %s\n' "$((kb / 1024))" "${path#"$ROOT"/}"
+			if [ "$apply" = "1" ]; then rm -rf "$path"; fi
+		done < <(clean_targets "$dir")
+	done <<< "$dirs"
+
+	if [ "$count" = "0" ]; then
+		info "Nothing to clean."
+	elif [ "$apply" = "1" ]; then
+		info "Removed $count directories, $((total / 1024)) MB as counted by du."
+	else
+		info "$count directories, $((total / 1024)) MB as counted by du. Nothing removed: add --apply to delete them."
+	fi
+	[ "$skipped" = "0" ] || info "Skipped $skipped experiment(s) that are not done or abandoned; name one to clean it: ./lab clean NNNN"
+	if [ "$count" != "0" ]; then
+		info "Note: du overstates node_modules (pnpm shares the files with its store). To drop store packages"
+		info "no project uses any more, machine-wide: pnpm store prune"
+	fi
+}
+
 # ---------- main ----------
 
 usage() {
@@ -456,6 +531,8 @@ usage() {
 		  db list                    List experiment databases
 		  db psql NNNN [role]        Open psql (role: lab | lab_writer | lab_reader)
 		  db prune                   Drop databases whose experiment folder no longer exists
+		  clean [NNNN] [--apply]     List (or with --apply delete) install and build output of done /
+		                             abandoned experiments, or of experiment NNNN whatever its status
 		  index                      Regenerate INDEX.md
 		  check                      Mechanical checks (also run by the pre-commit hook)
 	EOF
@@ -467,6 +544,7 @@ main() {
 	case "$cmd" in
 		setup) cmd_setup ;;
 		db) cmd_db "$@" ;;
+		clean) cmd_clean "$@" ;;
 		index) cmd_index ;;
 		check) cmd_check ;;
 		"" | -h | --help | help) usage ;;

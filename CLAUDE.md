@@ -208,9 +208,18 @@ DB_APP=Host=localhost;Port=5440;Database=exp_0012;Username=lab_writer;Password=l
 ./lab db new|drop|reset NNNN         per-experiment database
 ./lab db list | prune                list / remove databases without a folder
 ./lab db psql NNNN [role]
+./lab clean [NNNN] [--apply]         list / delete install and build output (see below)
 ./lab index                          regenerate INDEX.md
 ./lab check                          mechanical checks (pre-commit hook)
 ```
+
+`./lab clean` removes only regenerable directories (`node_modules`, `dist`, `bin`, `obj`, `.venv`, `target`,
+`.dart_tool`, … the build sections of `.gitignore`), and only those git ignores and tracks nothing in. It never
+touches `.env`, certificates or tracked files. Without `--apply` it lists what it would delete. Without a
+number it covers experiments whose status is `done` or `abandoned`; one in progress is cleaned only by number.
+`node_modules` costs almost no disk (pnpm shares files with its store through copy-on-write clones; `du` counts
+them anyway), so the real gain is build output and file count. `pnpm store prune` is machine-wide and is left
+to the user.
 
 ## Knowledge
 
