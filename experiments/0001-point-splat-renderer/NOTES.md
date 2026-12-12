@@ -155,7 +155,7 @@ How to change the scene:
 
 ## Mechanism 5: audio
 
-- Copied from experiment 0002, not imported. `voice.ts` and `tickWorker.ts` unchanged; `clock.ts` trimmed;
+- Copied from experiment 0002 (`audio-clock-sync`, since removed from the repo; see `KNOWLEDGE.md`), not imported. `voice.ts` and `tickWorker.ts` unchanged; `clock.ts` trimmed;
   `scheduler.ts` changed: events are `ScoreNote`s with `time` in seconds, scheduled at
   `startTime + loop * loopSeconds + note.time` (computed from the loop number, never accumulated), chords play one
   voice per frequency, always on the Worker timer, 25 ms tick and 400 ms lookahead.
