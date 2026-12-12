@@ -59,6 +59,8 @@ const STAR_FLASH = 2.6;
 const STAR_FLASH_DECAY = 0.14;
 /** How long after the pop cue something still moves: longest spark life (particles/sparks.ts), ear flick (objects/cat.ts). */
 export const POP_TAIL = 1.4;
+/** How long after the star cue its firework is still in the air (particles/starburst.ts: longest life plus trail). */
+export const STAR_TAIL = 2;
 /** Embers never go fully dark, so t = 0 and t = loop show the same faint glow. */
 const EMBER_FLOOR = 0.05;
 
@@ -122,5 +124,9 @@ export function sampleShow(tt: Timetable, time: number, s: ShowState): void {
 
 /** Latest time at which anything driven by the timetable is still fading. Must stay below the loop length. */
 export function lastActivity(tt: Timetable): number {
-	return Math.max(tt.bulbOff[BULBS - 1] + Math.max(BULB_FADE, STAR_FADE), tt.cues.pop + POP_TAIL);
+	return Math.max(
+		tt.bulbOff[BULBS - 1] + Math.max(BULB_FADE, STAR_FADE),
+		tt.cues.pop + POP_TAIL,
+		tt.cues.star + STAR_TAIL,
+	);
 }

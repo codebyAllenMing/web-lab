@@ -19,7 +19,7 @@ export function createSteam(scale: number): ParticleSystem {
 			const k = 0.2 / scale;
 			const warm = 1.6 * show.fire;
 			for (let j = 0, s = 0; j < count; j++, s += S) {
-				const cycles = perLoop(5 + Math.floor(seeds[s] * 5)); // lifetime 6 s .. 3.3 s
+				const cycles = perLoop(5 + Math.floor(seeds[s] * 5)); // lifetime about 6 s .. 3.3 s
 				const age = fract(show.phase * cycles + seeds[s + 1]);
 				const pick = seeds[s + 2] * 3;
 				const strand = Math.floor(pick);

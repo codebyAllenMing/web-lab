@@ -8,15 +8,10 @@
 
 import { type V3, TAU, hash2, lerp } from "../../renderer/math";
 import type { PointBuilder } from "../builder";
-import { CAMERA, STAR, TREE, treeRadiusAt } from "../layout";
+import { CAMERA, STAR, TREE, skirtAt, skirtBranch, treeSurfaceRadius } from "../layout";
 import { CH_STAR } from "../lighting";
 
 const NEEDLES: V3 = [0.06, 0.2, 0.09];
-/** Branch tips around the lowest skirt; each skirt above has one fewer. */
-const BRANCHES = 10;
-/** How far a branch tip sticks out (fraction of the radius) and hangs down (metres) at the lower edge. */
-const BULGE = 0.42;
-const DROOP = 0.15;
 
 const BAUBLES = 46;
 /** Radians of the tree's circumference, centred on the camera, over which the baubles are spread. */
@@ -58,8 +53,8 @@ export function buildTree(b: PointBuilder): void {
 			// The far side of the tree can never be seen from the fixed camera: do not sample it.
 			const hiddenSide = (_px: number, _py: number, pz: number) => pz < z - 0.22;
 			tiers.forEach(([y0, y1, r0, r1], tier) => {
-				const branches = BRANCHES - tier;
-				const turn = tier * 0.37;
+				const branches = TREE.branches - tier;
+				const at = { r: 0, y: 0 };
 				const height = y1 - y0;
 				const slant = Math.hypot(height, r0 - r1);
 				const girth = TAU * r0;
@@ -69,11 +64,9 @@ export function buildTree(b: PointBuilder): void {
 					NEEDLES,
 					(t, v) => {
 						const th = TAU * v;
-						// 1 on a branch, 0 in the gap between two; strongest at the lower edge.
-						const branch = 0.5 + 0.5 * Math.cos(branches * (th + turn));
-						const edge = (1 - t) ** 2;
-						const r = lerp(r0, r1, t) * (1 + BULGE * edge * (branch - 0.35));
-						const y = y0 + height * t - DROOP * edge * branch;
+						const branch = skirtBranch(tier, th);
+						skirtAt(tier, t, branch, at);
+						const { r, y } = at;
 						const patch = 0.7 + 0.6 * hash2(Math.floor(v * branches * 3) + tier * 17, Math.floor(t * 7));
 						const shade = lerp(2.0, 0.22, t ** 0.6) * (0.45 + 0.55 * branch) * patch;
 						const cos = Math.cos(th);
@@ -86,11 +79,11 @@ export function buildTree(b: PointBuilder): void {
 					},
 					{ reject: hiddenSide },
 				);
-				b.disc([x, y0 - DROOP * 0.5, z], [0, -1, 0], r0 * 0.9, [0.02, 0.06, 0.03], { density: 500 });
+				b.disc([x, y0 - TREE.droop * 0.5, z], [0, -1, 0], r0 * 0.9, [0.02, 0.06, 0.03], { density: 500 });
 			});
 		});
 		b.part("baubles", () => {
-			b.density = 7000;
+			b.density = 2000;
 			// Towards the camera, as an angle around the trunk.
 			const facing = Math.atan2(CAMERA.eye[2] - z, CAMERA.eye[0] - x);
 			for (let i = 0; i < BAUBLES; i++) {
@@ -99,8 +92,8 @@ export function buildTree(b: PointBuilder): void {
 				const across = ((i * 0.618034) % 1) - 0.5 + 0.08 * (hash2(i, 9) - 0.5);
 				const a = facing + across * BAUBLE_SPREAD;
 				const size = i % 3 === 0 ? 0.052 : 0.038;
-				const r = treeRadiusAt(y) + size * 0.5;
-				b.ellipsoid([x + r * Math.cos(a), y - size, z + r * Math.sin(a)], [size, size, size], BAUBLE_COLORS[i % BAUBLE_COLORS.length]);
+				const r = treeSurfaceRadius(y, a) + size * 0.6;
+				b.ellipsoid([x + r * Math.cos(a), y, z + r * Math.sin(a)], [size, size, size], BAUBLE_COLORS[i % BAUBLE_COLORS.length]);
 			}
 		});
 		b.part("star", () => {

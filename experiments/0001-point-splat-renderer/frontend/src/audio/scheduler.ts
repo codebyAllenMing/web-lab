@@ -24,7 +24,7 @@ const OCTAVE_SHIFT = 0;
  * How the notes are played, as opposed to what the score says. None of this moves the timetable:
  * the picture still follows the written times, and the offsets here are too small to see.
  */
-/** Strike strength 0..1 for short (half-beat), one-beat and long notes, and the swell over a section. */
+/** Strike strength 0..1 for short (half-beat), one-beat and long notes, and the swell over the whole tune. */
 const VELOCITY_SHORT = 0.62;
 const VELOCITY_BEAT = 0.78;
 const VELOCITY_LONG = 0.95;

@@ -3,7 +3,7 @@
 
 import { type V3, TAU, lerp } from "../renderer/math";
 import { BULBS } from "../score/timetable";
-import { HEARTH, TREE, treeRadiusAt } from "./layout";
+import { HEARTH, TREE, treeSurfaceRadius } from "./layout";
 
 export interface Bulb {
 	pos: V3;
@@ -17,7 +17,8 @@ const MANTEL_END: V3 = [M.x1 - 0.03, M.y0 - 0.02, M.z + 0.04];
 const SPIRAL_Y0 = 0.5;
 const SPIRAL_Y1 = 2.24;
 const SPIRAL_TURNS = 4.25;
-const BULB_OFFSET = 0.035;
+/** How far the tree bulbs stand off the foliage. Closer than this and the branch tips around a bulb hide it. */
+const BULB_OFFSET = 0.09;
 /** Bulbs on the mantel and on the swag; the spiral gets the rest. */
 const MANTEL_BULBS = 20;
 const SWAG_BULBS = 12;
@@ -27,9 +28,10 @@ if (BULBS <= MANTEL_BULBS + SWAG_BULBS + 1) {
 
 function spiral(u: number): V3 {
 	const y = lerp(SPIRAL_Y0, SPIRAL_Y1, u);
-	const r = treeRadiusAt(y) + BULB_OFFSET;
 	// Starts on the left of the tree (towards the swag) and ends at the front, under the star.
 	const a = Math.PI - TAU * SPIRAL_TURNS * u;
+	// On the foliage as it really is at this angle (branch tips bulge and droop), not on a smooth cone.
+	const r = treeSurfaceRadius(y, a) + BULB_OFFSET;
 	return [TREE.x + r * Math.cos(a), y, TREE.z + r * Math.sin(a)];
 }
 

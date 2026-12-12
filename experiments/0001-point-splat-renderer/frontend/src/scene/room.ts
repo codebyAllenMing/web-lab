@@ -5,6 +5,7 @@
 //   updateScene(scene, t) per frame: show state from the timetable, deformers, particles
 // Relighting is a separate step (lighting.ts) so the engine can time it on its own.
 
+import { GRAIN_HZ, GRAIN_TILES } from "../renderer/post";
 import { type Camera, lookAt } from "../renderer/raster";
 import { score } from "../score/score";
 import { type ShowState, createShowState, lastActivity, sampleShow } from "../score/show";
@@ -85,6 +86,9 @@ export interface Scene {
 }
 
 export const timetable = buildTimetable(score);
+if ((timetable.loop * GRAIN_HZ) % GRAIN_TILES !== 0) {
+	console.warn("Loop length: the film grain does not repeat a whole number of times; the seam will flicker.");
+}
 if (lastActivity(timetable) > timetable.loop) {
 	console.warn("Timetable: something is still fading at the end of the loop; the seam will jump.");
 }

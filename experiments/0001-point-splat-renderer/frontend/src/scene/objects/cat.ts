@@ -12,7 +12,8 @@ import { CAT } from "../layout";
 import { perLoop } from "../../score/score";
 
 const COAT: V3 = [0.62, 0.34, 0.13];
-const BREATHS_PER_LOOP = 8;
+/** Breaths per 30 seconds (one every 3.75 s); perLoop() turns it into a whole number per loop. */
+const BREATHS_PER_30S = 8;
 const HEAD: V3 = [-0.38, 0.125, 0.15];
 const HEAD_RADIUS = 0.12;
 const EAR_HEIGHT = 0.12;
@@ -64,8 +65,8 @@ const FLICK_Z = cos;
 export function animateCat(o: OpaquePoints, ranges: Record<string, Range>, show: ShowState): void {
 	const { pos, rest } = o;
 
-	// Breathing: the body swells upwards and a little sideways, 8 times per loop.
-	const breath = 0.5 - 0.5 * Math.cos(TAU * perLoop(BREATHS_PER_LOOP) * show.phase);
+	// Breathing: the body swells upwards and a little sideways.
+	const breath = 0.5 - 0.5 * Math.cos(TAU * perLoop(BREATHS_PER_30S) * show.phase);
 	const up = 1 + 0.07 * breath;
 	const wide = 1 + 0.025 * breath;
 	const body = ranges["cat.body"];

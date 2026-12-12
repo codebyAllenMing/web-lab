@@ -3,7 +3,7 @@ title: point-splat-renderer
 date: 2026-12-11
 tags: [typescript, react, canvas, animation, performance, web-audio]
 status: in-progress
-summary: Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (95,746 points, 40 s loop).
+summary: Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (90,296 points, 40 s loop).
 ---
 
 ## Goal
@@ -72,7 +72,8 @@ Interim; the experiment is still in progress.
 
 Conditions for the numbers: MacBook Air M2, Chrome 158, devicePixelRatio 2, AC power, Vite dev server (not
 a production build), 60 Hz display, 2026-12-12. Default settings: 256x144, points 1x (83,838 opaque + 1,795
-emissive), bloom and grain on, silent clock. The browser was driven by automation.
+emissive), bloom and grain on, silent clock. The browser was driven by automation. The scene has changed
+since (now 88,277 opaque + 2,019 emissive at 1x, 40 s loop) and these timings were not taken again.
 
 - **60 fps held with a wide margin.** Free-running for 43 s (more than one loop, HUD sampled every 0.5 s,
   86 samples): fps 59.9-60.2, frame 6.5-7.8 ms. Back-to-back bench over the loop: 5.85 ms mean, 6.90 ms
@@ -82,17 +83,18 @@ emissive), bloom and grain on, silent clock. The browser was driven by automatio
   second largest stage after splatting (2.7 ms bench, 2.8-4.0 ms live).
 - **Bloom 0.9-1.2 ms, grain 0.10-0.17 ms** at 256x144 (0.27 ms and 0.03 ms at 128x72): both scale with the
   pixel count only.
-- **Everything is a function of t.** Rendering t = 0 and t = 29.999 gives light intensities that differ by
-  less than 0.0001 and emissive colours by less than 0.0005; pinning any t draws that frame directly.
+- **Everything is a function of t.** Rendering t = 0 and the last instant of the loop gives light intensities
+  that differ by less than 0.0001 and emissive colours by less than 0.0005 (checked for the 30 s loop of the
+  first rework and again for the current 40 s loop); pinning any t draws that frame directly.
 - **Tagging pays for itself twice**: the object toggles are a loop over a range in the projected buffer, and
   the cat's breathing and ear flick rewrite only the points of `cat.body` and `cat.earNear`.
 - **The slow state of the first version is still there**: right after a page load the live loop once showed
   37.6 ms per frame (26 fps) with every stage about 5x its bench value, then 7.7 ms a minute later with no
   change to the page. See `NOTES.md`.
 
-Not verified: the sound. The audio code builds and lints, and was not started in the browser in this
-session, so the melody, the scheduler under the new time-based events and the audio-clock sync of the
-picture are untested by ear and eye.
+Not measured: the sync between sound and picture, the dropped-note counter under load, and all timings
+after the later scene changes. The music itself (tune, piano voice, tempo) was listened to and accepted
+by ear.
 
 ## Status
 

@@ -25,7 +25,7 @@ export const WINDOW = { x0: -0.6, x1: 0.8, y0: 0.95, y1: 2.15, bar: 0.07 };
 /** Unit vector from the room towards the moon. Sets where the moonlit patch falls on the floor. */
 export const TO_MOON: V3 = [-0.22, 0.72, -0.66];
 
-/** Conifer: stacked frustums [y0, y1, radius at y0, radius at y1]. */
+/** Conifer: stacked skirts of branches. The surface itself is `skirtAt()` below. */
 export const TREE = {
 	x: 2.05,
 	z: -0.95,
@@ -38,14 +38,57 @@ export const TREE = {
 		[1.64, 2.12, 0.34, 0.09],
 		[1.9, 2.3, 0.22, 0],
 	] as const,
+	/** Branch tips around the lowest skirt; each skirt above has one fewer. */
+	branches: 10,
+	/** How far a branch tip sticks out (fraction of the radius) and hangs down (metres) at the lower edge. */
+	bulge: 0.42,
+	droop: 0.15,
 };
 export const STAR: V3 = [TREE.x, 2.4, TREE.z];
 
-/** Tree silhouette radius at height y (0 outside the foliage). */
-export function treeRadiusAt(y: number): number {
+/** 1 on a branch of skirt `tier`, 0 in the gap between two, for angle `th` around the trunk. */
+export function skirtBranch(tier: number, th: number): number {
+	return 0.5 + 0.5 * Math.cos((TREE.branches - tier) * (th + tier * 0.37));
+}
+
+/**
+ * The foliage surface: radius and height of skirt `tier` at t (0 = lower edge, 1 = upper edge)
+ * for a given `branch` value. The lower edge bulges out and droops where a branch is.
+ * objects/tree.ts samples this; treeSurfaceRadius() inverts it.
+ */
+export function skirtAt(tier: number, t: number, branch: number, out: { r: number; y: number }): void {
+	const [y0, y1, r0, r1] = TREE.tiers[tier];
+	const edge = (1 - t) ** 2;
+	out.r = (r0 + (r1 - r0) * t) * (1 + TREE.bulge * edge * (branch - 0.35));
+	out.y = y0 + (y1 - y0) * t - TREE.droop * edge * branch;
+}
+
+const skirt = { r: 0, y: 0 };
+
+/**
+ * Outermost foliage radius at height y in direction `th` around the trunk (0 outside the
+ * foliage). Things hung on the tree (bulbs, baubles) sit on this, so they follow the branch
+ * tips instead of ending up inside them.
+ */
+export function treeSurfaceRadius(y: number, th: number): number {
 	let r = 0;
-	for (const [y0, y1, r0, r1] of TREE.tiers) {
-		if (y >= y0 && y <= y1) r = Math.max(r, r0 + ((r1 - r0) * (y - y0)) / (y1 - y0));
+	for (let tier = 0; tier < TREE.tiers.length; tier++) {
+		const branch = skirtBranch(tier, th);
+		skirtAt(tier, 0, branch, skirt);
+		if (y < skirt.y) continue;
+		skirtAt(tier, 1, branch, skirt);
+		if (y > skirt.y) continue;
+		// Height rises steadily with t, so bisect for the t at this height.
+		let lo = 0;
+		let hi = 1;
+		for (let i = 0; i < 24; i++) {
+			const mid = (lo + hi) / 2;
+			skirtAt(tier, mid, branch, skirt);
+			if (skirt.y < y) lo = mid;
+			else hi = mid;
+		}
+		skirtAt(tier, (lo + hi) / 2, branch, skirt);
+		r = Math.max(r, skirt.r);
 	}
 	return r;
 }

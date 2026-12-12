@@ -20,10 +20,12 @@ frontend/src/
     timetable.ts           buildTimetable(): runner, its inversion to bulbOn/bulbOff, the cue times
     show.ts                sampleShow(timetable, t, state): bulb brightness, star, fire, ember, pop age, note, phase
   audio/
-    voice.ts, tickWorker.ts  copied unchanged from experiment 0002
+    voice.ts, tickWorker.ts  copied unchanged from experiment 0002 (voice.ts = music box, kept as an alternative)
+    piano.ts               the voice in use: synthesized piano, playPianoNote(ctx, dest, f, when, velocity)
     clock.ts               copied from 0002, trimmed
-    scheduler.ts           copied from 0002, adapted to events timed in seconds
-    player.ts              AudioContext + scheduler; time() = currentTime - outputLatency - startTime
+    scheduler.ts           copied from 0002, adapted to events timed in seconds; INSTRUMENT, OCTAVE_SHIFT,
+                           and how notes are played (velocity, lateness, rolled chords)
+    player.ts              AudioContext + scheduler + reverb; time() = currentTime - outputLatency - startTime
   scene/
     layout.ts              positions and sizes of everything, the camera, treeRadiusAt()
     builder.ts             PointBuilder: primitives, object()/part() tagging, transform(), light response per point
@@ -34,7 +36,7 @@ frontend/src/
       shell.ts             walls, floor, ceiling, beams (four objects)
       fireplace.ts         breast, firebox, slab, mantel, logs
       window.ts            window, curtains, outside (sky, snowy ground, house)
-      tree.ts              trunk, foliage, star        presents.ts   wrapped boxes
+      tree.ts              trunk, foliage, baubles, star   presents.ts   wrapped boxes
       lights.ts            the wire of the string      wreath.ts     ring, bow
       rug.ts  armchair.ts (frame, blanket)  sideTable.ts (top, leg, mug)  bookshelf.ts
       cat.ts               buildCat() and animateCat() (the only animated opaque object)
@@ -128,13 +130,14 @@ How to change the scene:
   missing cue falls back to a fraction of the chorus.
 - `sampleShow()` turns the timetable and `t` into the frame's state: per-bulb brightness (50 ms rise, a
   flash that decays in 0.16 s, 0.35 s fade at its off time), the runner position and glow, the star
-  (snaps on in 0.06 s and overshoots to 3.6x, settling with a 0.14 s time constant, which also sets off
+  (snaps on in 0.06 s and overshoots to about 2.5x its steady level, settling with a 0.14 s time constant, which also sets off
   the `starburst` particles through `starAge`; fades for 0.5 s after the last bulb goes out), the fire envelope
   (`smoothstep(fire, fire + 2.5)` times `1 - smoothstep(dim, dim + 70 % of the rest)`) with flicker and a
   burst at the pop, the embers (slower to die, never below 5 %), and the pop age that drives the sparks and
   the ear.
 - Loop seam: every periodic term is `sin(TAU * phase * integer)` or `fract(phase * integer + seed)`;
-  everything driven by the timetable is 0 (or at its floor) before the last 0.75 s. `room.ts` warns on the
+  everything driven by the timetable is 0 (or at its floor) well before the end (`lastActivity()` is 38.63 s
+  of 40 s). `room.ts` warns on the
   console if `lastActivity()` (last bulb or star fade, or the `@pop` cue plus `POP_TAIL` = 1.4 s of sparks
   and ear flick) exceeds the loop length after a score change. The runner's glow fades in over
   0.12 s; without that the spark popped into view at t = 0.
@@ -152,12 +155,12 @@ How to change the scene:
 
 - Copied from experiment 0002, not imported. `voice.ts` and `tickWorker.ts` unchanged; `clock.ts` trimmed;
   `scheduler.ts` changed: events are `ScoreNote`s with `time` in seconds, scheduled at
-  `startTime + loop * 30 + note.time` (computed from the loop number, never accumulated), chords play one
+  `startTime + loop * loopSeconds + note.time` (computed from the loop number, never accumulated), chords play one
   voice per frequency, always on the Worker timer, 25 ms tick and 400 ms lookahead.
 - `App.showTime()`: pinned value, else `player.time()` when the context is `running`, else
   `performance.now()`. If the context is created but stays suspended, the silent clock keeps going.
 - Starting the music restarts the show at t = -(0.25 s lead-in + output latency). That wraps to about
-  29.7 s, a dark frame, so pressing Start is a **hard cut** from whatever was on screen (invisible only if
+  39.7 s, a dark frame, so pressing Start is a **hard cut** from whatever was on screen (invisible only if
   the room was already dark; nothing cross-fades). During the lead-in the picture is that wrapped frame and
   the status line shows no note and the phase `ready` (`leadInRef` in `App.tsx`) instead of the last chord
   and `fade`.
@@ -167,7 +170,8 @@ How to change the scene:
   Stop therefore continues the show silently from where it was.
 - `AudioPlayer.dispose()` is idempotent and the scheduler ignores ticks after `stop()`; the unmount cleanup
   (which also runs on Fast Refresh) clears the player ref and the button state.
-- **Unverified**: none of this was run. Start was not pressed in the browser in this session.
+- The user has since played it and accepted the result by ear (tune, piano, tempo). Still not measured:
+  the audio-to-picture offset, the dropped-note counter under load, Fast Refresh while playing.
 
 ## Decisions and reasons
 
@@ -200,7 +204,7 @@ How to change the scene:
 
 Made after the measurements below were taken, so the point counts and timings there describe the scene
 before these changes. One reading after them: 95,746 points, 7.7 ms per frame, 58 fps at 256x144 (pinned at
-t = 17 s, a single HUD reading, not a run).
+t = 17 s, a single HUD reading, not a run; taken before the second-review changes at the end of this list).
 
 - **Star**: snaps on and overshoots instead of fading in (`STAR_RISE`, `STAR_FLASH`, `STAR_FLASH_DECAY` in
   `score/show.ts`).
@@ -210,19 +214,19 @@ t = 17 s, a single HUD reading, not a run).
   the part in front of the dark tree reads. The top of the ring is still cut off by the frame.
 - **Bulbs come on evenly**: `LIGHTER_PULSE = 0` in `score/timetable.ts` (see Mechanism 3). The price is
   that single bulbs no longer line up with single notes; only the whole verse does.
-- **Tune**: "Silent Night", then "We Wish You a Merry Christmas" (see Mechanism 3). Not yet heard.
+- **Tune**: "Silent Night", then "We Wish You a Merry Christmas" (see Mechanism 3). Heard and accepted by the user.
 - **Instrument**: `audio/piano.ts` (`playPianoNote`) replaces the music box as the voice the scheduler
   uses; `voice.ts` is kept and `INSTRUMENT` in `audio/scheduler.ts` switches between them. There is no
   sample or instrument library here, so "another instrument" means another synthesis function: stretched
   harmonic partials, two-stage decay, upper partials dying faster, doubled detuned low partials, a short
-  noise burst for the hammer. Not heard by anyone yet. `OCTAVE_SHIFT` (0) plays everything an octave
+  noise burst for the hammer. `OCTAVE_SHIFT` (0) plays everything an octave
   lower when set to -1, which may suit the piano better than the music-box register the score is in.
 - **Softer playing** (after the user heard the piano and found it not elegant): the voice was revoiced
   (weaker upper harmonics, 14 ms attack, almost no hammer noise, longer ring, a `velocity` argument that
   makes a note quieter and darker), and the scheduler now plays rather than just triggers: velocity by note
   length plus a swell over the tune, each note up to 18 ms late (fixed per note), chords rolled upwards by
-  30 ms, and `player.ts` adds a synthetic convolution reverb. None of it moves the timetable. Not heard
-  after the change. The tempo was then about 157 bpm, fixed by 75 beats in a 30 s loop.
+  30 ms, and `player.ts` adds a synthetic convolution reverb. None of it moves the timetable. The user
+  accepted this version by ear. The tempo was then about 157 bpm, fixed by 75 beats in a 30 s loop.
 - **Loop lengthened from 30 s to 40 s** (`LOOP_SECONDS` in `score/score.ts`) because the user found the
   tune rushed: about 118 bpm now. Every event time comes from the score, so the whole show stretches with
   it. Periodic motion was written as "integer cycles per loop", which would have slowed flames, snow,
@@ -231,10 +235,20 @@ t = 17 s, a single HUD reading, not a run).
   sampling the show state at t = 0 and t = 39.999: identical. Any text elsewhere in these notes that says
   "30 s loop" predates this.
 - **Tree** (`objects/tree.ts`): six skirts instead of four smooth cones, each with a scalloped, drooping
-  lower edge (`BRANCHES`, `BULGE`, `DROOP`) and a strong light-to-dark gradient from the branch tips to
+  lower edge (`TREE.branches`, `bulge`, `droop` in `layout.ts`) and a strong light-to-dark gradient from the branch tips to
   where the skirt tucks under the one above; 46 baubles (`tree.baubles`) on the side facing the camera.
   The lack of detail was the model, not the point count: at 256x144 the tree is about 70 px wide and
   already had several points per pixel. `PointBuilder.parametric()` was added for the skirts.
+- **After the second review** (same night): the tree's shape now lives in `layout.ts` (`skirtAt`,
+  `skirtBranch`, `treeSurfaceRadius`, `TREE.branches / bulge / droop`) so that the bulbs (`string.ts`) and
+  the baubles sit on the foliage as it really is. That alone did not help: bulbs 3.5 cm off the surface
+  were still hidden, because the footprints of the surrounding branch-tip points are nearer the camera
+  and cover the bulb's pixels (emissive points are depth-tested without bias). Standing the bulbs 9 cm off
+  (`BULB_OFFSET`) did: front-side tree bulbs with less than 25 % of their core visible went from 16 of 31
+  to 5 of 31 in an offline projection at 1x, 256x144 (script by the checker, not kept in the repo). Bauble
+  density 7000 -> 2000 (7,618 -> 2,168 points; most never won a pixel). Total now 90,296 points at 1x.
+  `lastActivity()` also covers the firework (`STAR_TAIL`), and `room.ts` warns if the loop length does not
+  repeat the film grain a whole number of times. None of this was looked at in the browser.
 
 ## Measurements (2026-12-12)
 
@@ -299,17 +313,17 @@ Points 2x and 4x, and `glow radius`, were not measured in this version.
 
 ## Unverified
 
-- **Audio**: melody, scheduling, dropped-note counter, the picture following the audio clock, the `ready`
-  status during the lead-in, the re-anchored fallback clock, the locked controls and the cleanup on Fast
-  Refresh. Built and linted only; none of it was run.
+- **Audio**: the user played it and accepted the sound by ear. Not measured or deliberately exercised: the
+  audio-to-picture offset, the dropped-note counter, the `ready` status during the lead-in, the re-anchored
+  fallback clock, the locked controls and the cleanup on Fast Refresh.
 - `currentTime - outputLatency` advances in render-quantum steps (about 2.7-2.9 ms); experiment 0002 found
   `getOutputTimestamp()` extrapolated with `performance.now()` smoother. `clock.ts` still computes it
   (`viaTimestamp`); `player.time()` uses `viaLatency` as specified. Whether the steps are visible in the
   snow or the runner was not checked.
 - The ear flick and the breathing were checked numerically (ear tip moves up to 0.094 world units, about
-  5 px, for 1 s after the pop; body top 0.302 -> 0.322 every 3.75 s), not by watching them.
-- The loop seam was checked numerically (t = 0 against t = 29.999) and by two still frames, not by watching
-  it play through.
+  5 px, for 1 s after the pop; body top 0.302 -> 0.322 once per breath; with the 40 s loop a breath is 40 / 11 = 3.64 s), not by watching them.
+- The loop seam was checked numerically (t = 0 against the last instant of the loop, for 30 s and again
+  for 40 s) and by two still frames, not by watching it play through.
 - `arcs` dot mode, `exact` tone map, `glow radius`, points other than 1x: not exercised in this version.
 - Production build, Safari, Firefox.
 
