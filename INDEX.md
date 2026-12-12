@@ -7,9 +7,10 @@
 | # | Experiment | Date | Tags | Status | Summary |
 |---|---|---|---|---|---|
 | 0001 | [point-splat-renderer](experiments/0001-point-splat-renderer) | 2026-12-11 | `typescript` `react` `canvas` `animation` `performance` `web-audio` | in-progress | Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (100,523 points, 40 s loop). |
+| 0002 | [numpy-beach-renderer](experiments/0002-numpy-beach-renderer) | 2026-12-12 | `python` `numpy` `rendering` `animation` | in-progress |  |
 
 ## Tag vocabulary
 
 Source: [infra/tags.txt](infra/tags.txt). Only these tags may be used.
 
-`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `flutter` `aspnet` `fastapi` `spring` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `canvas` `web-audio` `animation` `testing` `performance` `ai`
+`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `flutter` `aspnet` `fastapi` `spring` `numpy` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `canvas` `rendering` `web-audio` `animation` `testing` `performance` `ai`

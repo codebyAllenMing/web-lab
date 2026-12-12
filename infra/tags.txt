@@ -24,6 +24,7 @@ fastapi
 spring
 
 # Data
+numpy
 pg
 pgvector
 redis
@@ -46,6 +47,7 @@ https
 pwa
 css
 canvas
+rendering
 web-audio
 animation
 testing
