@@ -4,8 +4,8 @@
 // rewrites all of them from the show state alone (immutable per-particle seeds, no state kept
 // between frames). Looping motion uses age = fract(phase * integer + seed).
 
-import { mulberry32 } from "../../renderer/math";
-import type { ShowState } from "../../score/show";
+import { mulberry32 } from "@/renderer/math";
+import type { ShowState } from "@/score/show";
 
 export interface EmissivePoints {
 	count: number;

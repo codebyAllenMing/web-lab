@@ -1,9 +1,9 @@
 // The wire of the light string. The bulbs themselves are emissive (particles/bulbs.ts) and the
 // light they cast is the eight "bulbs" channels (lighting.ts); the path is in ../string.ts.
 
-import type { V3 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { MANTEL_SAMPLES, STRING_POLYLINE } from "../string";
+import type { V3 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { MANTEL_SAMPLES, STRING_POLYLINE } from "@/scene/string";
 
 export function buildLights(b: PointBuilder): void {
 	b.object("lights", () => {

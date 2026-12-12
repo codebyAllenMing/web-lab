@@ -1,9 +1,9 @@
 // The light string as a path: where the 88 bulbs sit and where the runner is for a position 0..88.
 // Three stretches: along the mantel edge, a swag along the back wall, a spiral up the tree.
 
-import { type V3, TAU, lerp } from "../renderer/math";
-import { BULBS } from "../score/timetable";
-import { HEARTH, TREE, treeSurfaceRadius } from "./layout";
+import { type V3, TAU, lerp } from "@/renderer/math";
+import { BULBS } from "@/score/timetable";
+import { HEARTH, TREE, treeSurfaceRadius } from "@/scene/layout";
 
 export interface Bulb {
 	pos: V3;

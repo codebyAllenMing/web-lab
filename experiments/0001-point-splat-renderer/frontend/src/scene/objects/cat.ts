@@ -5,11 +5,11 @@
 // point range of every part, animateCat() can rewrite just those points each frame from their
 // rest positions (breathing for "cat.body", a flick for "cat.earNear").
 
-import { type V3, TAU } from "../../renderer/math";
-import type { ShowState } from "../../score/show";
-import type { OpaquePoints, PointBuilder, Range } from "../builder";
-import { CAT } from "../layout";
-import { perLoop } from "../../score/score";
+import { type V3, TAU } from "@/renderer/math";
+import type { ShowState } from "@/score/show";
+import type { OpaquePoints, PointBuilder, Range } from "@/scene/builder";
+import { CAT } from "@/scene/layout";
+import { perLoop } from "@/score/score";
 
 const COAT: V3 = [0.62, 0.34, 0.13];
 /** Breaths per 30 seconds (one every 3.75 s); perLoop() turns it into a whole number per loop. */

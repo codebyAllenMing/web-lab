@@ -5,9 +5,9 @@
 // About 30 pixels across at 256x144, so the parts are larger than life (a bow half as wide as
 // the ring) and there are few of them.
 
-import { type V3, TAU, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { HEARTH } from "../layout";
+import { type V3, TAU, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { HEARTH } from "@/scene/layout";
 
 const R = 0.3;
 const THICK = 0.1;

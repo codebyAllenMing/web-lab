@@ -311,6 +311,11 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
      Albedo times 1.9 (`BRIGHT`) because the breast is dim at that height. Parts: `wreath.ring`, `.baubles`,
      `.top`, `.bow`. Only the manner and arrangement of the reference were used; its small figures were left out.
   Lesson: take the layout from a 2D reference, keep the rendering manner of the scene.
+- **Imports use the `@/` alias** (the user's preference over `./` and `../`): `@/x` is `src/x`. Declared
+  twice, because two tools resolve imports: `paths` in `tsconfig.app.json` for the type checker and editor,
+  `resolve.alias` in `vite.config.ts` for the bundler. All 144 relative module imports were rewritten. Two
+  things stay relative on purpose: `import "./index.css"` in `main.tsx` and the worker's
+  `new URL("./tickWorker.ts", import.meta.url)`, which must be relative to the importing file.
 - **Looking at frames without a browser**: the automation tab could not load the local HTTPS page, and
   several changes above were made blind and were wrong. The renderer is plain TypeScript with no DOM up to
   the tone map, so a script outside the repo bundles `buildScene` / `updateScene` / `relight` / `project` /

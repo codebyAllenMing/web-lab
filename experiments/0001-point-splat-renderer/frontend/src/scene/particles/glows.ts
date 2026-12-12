@@ -1,10 +1,10 @@
 // A handful of large soft glows and tiny fixed lights: the star's halo, the fire's bloom on the
 // air in front of the firebox, the moon and stars in the sky, the lit windows of the house.
 
-import { TAU } from "../../renderer/math";
-import { FIRE_LIGHT, STAR } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
-import { perLoop } from "../../score/score";
+import { TAU } from "@/renderer/math";
+import { FIRE_LIGHT, STAR } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
+import { perLoop } from "@/score/score";
 
 const SKY_STARS = 22;
 const S = 4;

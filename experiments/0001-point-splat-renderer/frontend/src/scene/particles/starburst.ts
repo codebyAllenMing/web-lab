@@ -5,9 +5,9 @@
 // thrown straight up leave the picture.
 // Position is a closed form of (t - star cue), so the burst can be scrubbed like anything else.
 
-import { TAU } from "../../renderer/math";
-import { STAR } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
+import { TAU } from "@/renderer/math";
+import { STAR } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
 
 const S = 6;
 const SPARKS = 56;

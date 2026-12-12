@@ -1,9 +1,9 @@
 // The 88 bulbs (a core and a halo each) and the spark that runs along the string lighting them.
 // Brightness per bulb comes straight from show.bulb[i], i.e. from the timetable.
 
-import { BULBS } from "../../score/timetable";
-import { STRING_BULBS, stringPoint } from "../string";
-import { type ParticleSystem, put } from "./types";
+import { BULBS } from "@/score/timetable";
+import { STRING_BULBS, stringPoint } from "@/scene/string";
+import { type ParticleSystem, put } from "@/scene/particles/types";
 
 const TRAIL = 7;
 const p = new Float32Array(3);

@@ -1,9 +1,9 @@
 // Patterned rug: border, inner line and a field of diamonds, all from one paint function.
 
-import type { V3 } from "../../renderer/math";
-import { fract } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { RUG } from "../layout";
+import type { V3 } from "@/renderer/math";
+import { fract } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { RUG } from "@/scene/layout";
 
 const NAVY: V3 = [0.08, 0.1, 0.24];
 const RED: V3 = [0.5, 0.08, 0.07];

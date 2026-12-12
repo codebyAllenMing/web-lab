@@ -1,10 +1,10 @@
 // Window: frame, mullions and sill; curtains on a rod; and what is seen through the glass
 // (night sky, snowy ground, a distant house). The falling snow is a particle system.
 
-import { type V3, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { ROOM, WINDOW } from "../layout";
-import { CH_MOON } from "../lighting";
+import { type V3, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { ROOM, WINDOW } from "@/scene/layout";
+import { CH_MOON } from "@/scene/lighting";
 
 const FRAME: V3 = [0.5, 0.46, 0.4];
 const CURTAIN: V3 = [0.42, 0.07, 0.08];

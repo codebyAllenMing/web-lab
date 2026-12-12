@@ -11,13 +11,13 @@
 // group lights its surroundings at half strength from all of its bulbs: wrong in detail,
 // invisible at 256x144.
 
-import { type V3, smoothstep } from "../renderer/math";
-import type { ShowState } from "../score/show";
-import { BULBS } from "../score/timetable";
-import type { OpaquePoints, RespondFn } from "./builder";
-import { CAT, CHAIR, CHAIR_BLOCKERS, FIRE_LIGHT, HEARTH, STAR, TO_MOON, WINDOW, ROOM } from "./layout";
-import type { Bulb } from "./string";
-import { perLoop } from "../score/score";
+import { type V3, smoothstep } from "@/renderer/math";
+import type { ShowState } from "@/score/show";
+import { BULBS } from "@/score/timetable";
+import type { OpaquePoints, RespondFn } from "@/scene/builder";
+import { CAT, CHAIR, CHAIR_BLOCKERS, FIRE_LIGHT, HEARTH, STAR, TO_MOON, WINDOW, ROOM } from "@/scene/layout";
+import type { Bulb } from "@/scene/string";
+import { perLoop } from "@/score/score";
 
 export const CH_MOON = 0;
 export const CH_FIRE = 1;

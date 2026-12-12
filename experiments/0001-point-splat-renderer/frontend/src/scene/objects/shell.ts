@@ -1,9 +1,9 @@
 // The room itself: back wall (with the window opening), side walls, floor, ceiling and beams.
 // Four objects so each can be toggled on its own.
 
-import { type V3, fract, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { HEARTH, ROOM, RUG, WINDOW } from "../layout";
+import { type V3, fract, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { HEARTH, ROOM, RUG, WINDOW } from "@/scene/layout";
 
 const PLASTER: V3 = [0.5, 0.43, 0.34];
 const PANEL: V3 = [0.3, 0.18, 0.1];

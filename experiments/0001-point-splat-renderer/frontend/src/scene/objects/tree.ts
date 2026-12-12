@@ -6,10 +6,10 @@
 //     there is no real self-shadowing, this gradient stands in for it.
 //   - The star is geometry that emits on the "star" channel; its glow is in particles/glows.ts.
 
-import { type V3, TAU, hash2, lerp } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { CAMERA, STAR, TREE, skirtAt, skirtBranch, treeSurfaceRadius } from "../layout";
-import { CH_STAR } from "../lighting";
+import { type V3, TAU, hash2, lerp } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { CAMERA, STAR, TREE, skirtAt, skirtBranch, treeSurfaceRadius } from "@/scene/layout";
+import { CH_STAR } from "@/scene/lighting";
 
 const NEEDLES: V3 = [0.06, 0.2, 0.09];
 

@@ -3,9 +3,9 @@
 // additive, so against lit brick they only make a bright pixel paler, and against greenery they
 // keep their colour. Unlit, it has to read as a decoration in its own right.
 
-import { type V3, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { GARLAND_RADIUS, garlandPoint } from "../string";
+import { type V3, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { GARLAND_RADIUS, garlandPoint } from "@/scene/string";
 
 const SEGMENTS = 30;
 const TAIL = 0.38;

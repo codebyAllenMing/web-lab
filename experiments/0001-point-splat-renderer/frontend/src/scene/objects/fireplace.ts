@@ -2,10 +2,10 @@
 // The flames, embers and sparks are particle systems (../particles); the light they give is
 // the "fire" channel in ../lighting.ts.
 
-import { type V3, fract, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { FIRE, HEARTH, ROOM } from "../layout";
-import { CH_FIRE } from "../lighting";
+import { type V3, fract, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { FIRE, HEARTH, ROOM } from "@/scene/layout";
+import { CH_FIRE } from "@/scene/lighting";
 
 const BRICK: V3 = [0.42, 0.2, 0.14];
 const SOOT: V3 = [0.022, 0.018, 0.016];

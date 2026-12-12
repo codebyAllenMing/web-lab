@@ -1,8 +1,8 @@
 // Small round side table with a mug on it. The steam is particles/steam.ts.
 
-import { type V3, TAU } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { MUG, TABLE } from "../layout";
+import { type V3, TAU } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { MUG, TABLE } from "@/scene/layout";
 
 export function buildSideTable(b: PointBuilder): void {
 	b.object("table", () => {

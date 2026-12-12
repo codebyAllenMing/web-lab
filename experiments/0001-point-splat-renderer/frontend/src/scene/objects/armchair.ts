@@ -2,9 +2,9 @@
 // Built in the chair's local frame (seat faces -x); CHAIR in ../layout.ts places it.
 // The same local boxes (CHAIR_BLOCKERS) cast the fire's shadow in ../lighting.ts.
 
-import { type V3, fract } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { CHAIR } from "../layout";
+import { type V3, fract } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { CHAIR } from "@/scene/layout";
 
 const FABRIC: V3 = [0.2, 0.3, 0.24];
 const LEG: V3 = [0.14, 0.08, 0.05];

@@ -1,8 +1,8 @@
 // Post-process on the low-resolution buffers: bloom (before tone mapping, on linear floats)
 // and film grain (after tone mapping, on bytes).
 
-import { mulberry32 } from "./math";
-import type { Raster } from "./raster";
+import { mulberry32 } from "@/renderer/math";
+import type { Raster } from "@/renderer/raster";
 
 export interface Bloom {
 	/** Adds a blurred copy of everything brighter than `threshold` back onto r.acc. */

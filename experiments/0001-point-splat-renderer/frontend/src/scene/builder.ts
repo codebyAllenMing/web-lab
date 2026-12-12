@@ -9,7 +9,7 @@
 //
 // Callbacks (`reject`, `tint`, `paint`) receive LOCAL coordinates, i.e. before `transform`.
 
-import { type V3, TAU, add, basis, cross, fract, length, mul, normalize } from "../renderer/math";
+import { type V3, TAU, add, basis, cross, fract, length, mul, normalize } from "@/renderer/math";
 
 export interface Range {
 	start: number;

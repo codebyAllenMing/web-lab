@@ -1,8 +1,8 @@
 // A few wrapped boxes under the tree. Wrapping paper with a ribbon cross, painted procedurally.
 
-import type { V3 } from "../../renderer/math";
-import type { Face, PointBuilder } from "../builder";
-import { TREE } from "../layout";
+import type { V3 } from "@/renderer/math";
+import type { Face, PointBuilder } from "@/scene/builder";
+import { TREE } from "@/scene/layout";
 
 const FACES: Face[] = ["x-", "x+", "y+", "z+"];
 

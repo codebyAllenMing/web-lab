@@ -1,8 +1,8 @@
 // Glue: one frame = sim -> relight -> project -> splat -> bloom -> tone map -> grain -> dot matrix,
 // with a timer per stage. Plain TypeScript, no React.
 
-import { type DotMatrix, type DotMode, createDotMatrix } from "./renderer/dotmatrix";
-import { GRAIN_HZ, GRAIN_TILES, applyGrain, createBloom } from "./renderer/post";
+import { type DotMatrix, type DotMode, createDotMatrix } from "@/renderer/dotmatrix";
+import { GRAIN_HZ, GRAIN_TILES, applyGrain, createBloom } from "@/renderer/post";
 import {
 	clear,
 	createCamera,
@@ -13,9 +13,9 @@ import {
 	splatOpaque,
 	toneMapExact,
 	toneMapLut,
-} from "./renderer/raster";
-import { relight } from "./scene/lighting";
-import { type Scene, placeCamera, updateScene } from "./scene/room";
+} from "@/renderer/raster";
+import { relight } from "@/scene/lighting";
+import { type Scene, placeCamera, updateScene } from "@/scene/room";
 
 export type ToneMode = "lut" | "exact";
 

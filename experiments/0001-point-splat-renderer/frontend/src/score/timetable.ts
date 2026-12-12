@@ -9,7 +9,7 @@
 //   verse runner -> bulbOn[i]      coda runner -> bulbOff[i]
 // Named cues on notes (`@star`, `@fire`, `@pop`, `@dim`) give the other event times.
 
-import { type CueName, type Score, type ScoreNote, type SectionName, type SectionSpan } from "./score";
+import { type CueName, type Score, type ScoreNote, type SectionName, type SectionSpan } from "@/score/score";
 
 export const BULBS = 88;
 /** At pulse = 1 the runner finishes a note's hop within this fraction of the note's duration. */

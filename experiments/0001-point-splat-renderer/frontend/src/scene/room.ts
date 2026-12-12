@@ -5,37 +5,37 @@
 //   updateScene(scene, t) per frame: show state from the timetable, deformers, particles
 // Relighting is a separate step (lighting.ts) so the engine can time it on its own.
 
-import { GRAIN_HZ, GRAIN_TILES } from "../renderer/post";
-import { type Camera, lookAt } from "../renderer/raster";
-import { score } from "../score/score";
-import { type ShowState, createShowState, lastActivity, sampleShow } from "../score/show";
-import { type Timetable, buildTimetable } from "../score/timetable";
-import { type OpaquePoints, type Range, PointBuilder } from "./builder";
-import { CAMERA } from "./layout";
-import { CHANNELS, createRespond, intensities } from "./lighting";
-import { buildArmchair } from "./objects/armchair";
-import { buildBookshelf } from "./objects/bookshelf";
-import { animateCat, buildCat } from "./objects/cat";
-import { buildFireplace } from "./objects/fireplace";
-import { buildGarland } from "./objects/garland";
-import { buildLights } from "./objects/lights";
-import { buildPresents } from "./objects/presents";
-import { buildRug } from "./objects/rug";
-import { buildBeams, buildCeiling, buildFloor, buildWalls } from "./objects/shell";
-import { buildSideTable } from "./objects/sideTable";
-import { buildTree } from "./objects/tree";
-import { buildWindow } from "./objects/window";
-import { buildWreath } from "./objects/wreath";
-import { createBulbs } from "./particles/bulbs";
-import { createEmbers } from "./particles/embers";
-import { createFire } from "./particles/fire";
-import { createGlows } from "./particles/glows";
-import { createSnow } from "./particles/snow";
-import { createSparks } from "./particles/sparks";
-import { createStarburst } from "./particles/starburst";
-import { createSteam } from "./particles/steam";
-import type { EmissivePoints, ParticleSystem } from "./particles/types";
-import { STRING_BULBS } from "./string";
+import { GRAIN_HZ, GRAIN_TILES } from "@/renderer/post";
+import { type Camera, lookAt } from "@/renderer/raster";
+import { score } from "@/score/score";
+import { type ShowState, createShowState, lastActivity, sampleShow } from "@/score/show";
+import { type Timetable, buildTimetable } from "@/score/timetable";
+import { type OpaquePoints, type Range, PointBuilder } from "@/scene/builder";
+import { CAMERA } from "@/scene/layout";
+import { CHANNELS, createRespond, intensities } from "@/scene/lighting";
+import { buildArmchair } from "@/scene/objects/armchair";
+import { buildBookshelf } from "@/scene/objects/bookshelf";
+import { animateCat, buildCat } from "@/scene/objects/cat";
+import { buildFireplace } from "@/scene/objects/fireplace";
+import { buildGarland } from "@/scene/objects/garland";
+import { buildLights } from "@/scene/objects/lights";
+import { buildPresents } from "@/scene/objects/presents";
+import { buildRug } from "@/scene/objects/rug";
+import { buildBeams, buildCeiling, buildFloor, buildWalls } from "@/scene/objects/shell";
+import { buildSideTable } from "@/scene/objects/sideTable";
+import { buildTree } from "@/scene/objects/tree";
+import { buildWindow } from "@/scene/objects/window";
+import { buildWreath } from "@/scene/objects/wreath";
+import { createBulbs } from "@/scene/particles/bulbs";
+import { createEmbers } from "@/scene/particles/embers";
+import { createFire } from "@/scene/particles/fire";
+import { createGlows } from "@/scene/particles/glows";
+import { createSnow } from "@/scene/particles/snow";
+import { createSparks } from "@/scene/particles/sparks";
+import { createStarburst } from "@/scene/particles/starburst";
+import { createSteam } from "@/scene/particles/steam";
+import type { EmissivePoints, ParticleSystem } from "@/scene/particles/types";
+import { STRING_BULBS } from "@/scene/string";
 
 const OBJECTS: ((b: PointBuilder) => void)[] = [
 	buildWalls,

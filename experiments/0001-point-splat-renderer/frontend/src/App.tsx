@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AudioPlayer } from "./audio/player";
-import { type Engine, type Options, type Stats, type ToneMode, createEngine, emptyStats } from "./engine";
-import type { DotMode } from "./renderer/dotmatrix";
-import { CHANNEL_NAMES } from "./scene/lighting";
-import { type Scene, buildScene } from "./scene/room";
-import { LOOP_SECONDS, score } from "./score/score";
-import { BULBS } from "./score/timetable";
+import { AudioPlayer } from "@/audio/player";
+import { type Engine, type Options, type Stats, type ToneMode, createEngine, emptyStats } from "@/engine";
+import type { DotMode } from "@/renderer/dotmatrix";
+import { CHANNEL_NAMES } from "@/scene/lighting";
+import { type Scene, buildScene } from "@/scene/room";
+import { LOOP_SECONDS, score } from "@/score/score";
+import { BULBS } from "@/score/timetable";
 
 // React is only the shell: one <canvas>, the controls and the HUD text.
 // The render loop writes the HUD through refs, so React never re-renders per frame.

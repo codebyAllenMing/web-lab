@@ -1,9 +1,9 @@
 // Timetable + time -> the state of the show at that instant. A pure function of t: no state
 // survives a frame, so any frame can be drawn on its own and t = 0 equals t = loop.
 
-import { TAU, clamp01, smoothstep } from "../renderer/math";
-import { BULBS, type Timetable } from "./timetable";
-import { perLoop } from "./score";
+import { TAU, clamp01, smoothstep } from "@/renderer/math";
+import { BULBS, type Timetable } from "@/score/timetable";
+import { perLoop } from "@/score/score";
 
 export type PhaseName = "runner" | "star" | "fire" | "fade";
 

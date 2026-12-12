@@ -1,9 +1,9 @@
 // Bookshelf at the right edge: one painted front face (boards, books of different heights and
 // colours, dark gaps) and a wooden side.
 
-import { type V3, fract, hash2 } from "../../renderer/math";
-import type { PointBuilder } from "../builder";
-import { ROOM, SHELF } from "../layout";
+import { type V3, fract, hash2 } from "@/renderer/math";
+import type { PointBuilder } from "@/scene/builder";
+import { ROOM, SHELF } from "@/scene/layout";
 
 const WOOD: V3 = [0.26, 0.15, 0.08];
 const GAP: V3 = [0.035, 0.025, 0.02];

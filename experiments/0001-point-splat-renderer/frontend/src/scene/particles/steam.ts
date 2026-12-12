@@ -1,10 +1,10 @@
 // Steam from the mug: three sine ribbons that travel upwards. Steam has no light of its own;
 // it is tinted by the moon (cool) and by the fire (warm).
 
-import { TAU, fract, smoothstep } from "../../renderer/math";
-import { MUG, TABLE } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
-import { perLoop } from "../../score/score";
+import { TAU, fract, smoothstep } from "@/renderer/math";
+import { MUG, TABLE } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
+import { perLoop } from "@/score/score";
 
 const S = 6;
 

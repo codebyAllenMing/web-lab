@@ -10,9 +10,9 @@
 // stall longer than the lookahead therefore still drops notes. The lookahead is generous
 // (start times are exact whatever its size; it only costs memory for nodes created early).
 
-import type { ScoreNote } from "../score/score";
-import { playPianoNote } from "./piano";
-import { playMusicBoxNote } from "./voice";
+import type { ScoreNote } from "@/score/score";
+import { playPianoNote } from "@/audio/piano";
+import { playMusicBoxNote } from "@/audio/voice";
 
 /** The instrument. Swap to `playMusicBoxNote` for the music box of the first version. */
 const INSTRUMENT: "piano" | "music-box" = "piano";

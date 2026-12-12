@@ -1,8 +1,8 @@
 // AudioContext + scheduler for the score, and the clock the visuals follow once it runs.
 
-import type { Score } from "../score/score";
-import { readAudioClock } from "./clock";
-import { Scheduler } from "./scheduler";
+import type { Score } from "@/score/score";
+import { readAudioClock } from "@/audio/clock";
+import { Scheduler } from "@/audio/scheduler";
 
 const VOLUME = 0.22;
 /** Room reverb: how much of it is mixed in, and how long the tail is (seconds). 0 = dry. */

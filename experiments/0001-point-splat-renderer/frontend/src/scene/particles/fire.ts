@@ -7,10 +7,10 @@
 // White-yellow at the base, red at the tip. Height and brightness follow the fire envelope
 // from the timetable.
 
-import { fract, mulberry32, smoothstep } from "../../renderer/math";
-import { perLoop } from "../../score/score";
-import { FIRE } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
+import { fract, mulberry32, smoothstep } from "@/renderer/math";
+import { perLoop } from "@/score/score";
+import { FIRE } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
 
 const S = 5;
 

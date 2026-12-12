@@ -1,10 +1,10 @@
 // Embers nestled in the logs. They outlast the flames (show.ember decays later than show.fire)
 // and never go fully dark, which is what the room looks like at the loop seam.
 
-import { TAU } from "../../renderer/math";
-import { FIRE } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
-import { perLoop } from "../../score/score";
+import { TAU } from "@/renderer/math";
+import { FIRE } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
+import { perLoop } from "@/score/score";
 
 const S = 5;
 

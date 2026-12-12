@@ -3,10 +3,10 @@
 //   - the burst when the log pops: ballistic, thrown out of the firebox onto the hearth.
 //     Position is a closed form of (t - popTime), so the burst can be scrubbed like anything else.
 
-import { TAU, fract } from "../../renderer/math";
-import { FIRE, HEARTH } from "../layout";
-import { type ParticleSystem, makeSeeds, put } from "./types";
-import { perLoop } from "../../score/score";
+import { TAU, fract } from "@/renderer/math";
+import { FIRE, HEARTH } from "@/scene/layout";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
+import { perLoop } from "@/score/score";
 
 const S = 6;
 const DRIFTING = 26;

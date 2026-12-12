@@ -2,7 +2,7 @@
 // World: y up, floor at y = 0, back wall at z = ROOM.zBack, camera on +z looking towards -z.
 // The fireplace, the window, the tree and the bookshelf stand along the back wall, left to right.
 
-import type { V3 } from "../renderer/math";
+import type { V3 } from "@/renderer/math";
 
 export const ROOM = { x0: -3.7, x1: 3.7, height: 2.7, zBack: -2, zFront: 0.7 };
 

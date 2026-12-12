@@ -1,9 +1,9 @@
 // Snow falling outside. It is only seen through the window because emissive points are depth
 // tested against the opaque wall. Each flake completes an integer number of falls per loop.
 
-import { TAU, fract } from "../../renderer/math";
-import { type ParticleSystem, makeSeeds, put } from "./types";
-import { perLoop } from "../../score/score";
+import { TAU, fract } from "@/renderer/math";
+import { type ParticleSystem, makeSeeds, put } from "@/scene/particles/types";
+import { perLoop } from "@/score/score";
 
 const S = 6;
 
