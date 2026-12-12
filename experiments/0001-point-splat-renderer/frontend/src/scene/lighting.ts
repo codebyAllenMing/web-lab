@@ -11,11 +11,11 @@
 // group lights its surroundings at half strength from all of its bulbs: wrong in detail,
 // invisible at 256x144.
 
-import type { V3 } from "../renderer/math";
+import { type V3, smoothstep } from "../renderer/math";
 import type { ShowState } from "../score/show";
 import { BULBS } from "../score/timetable";
 import type { OpaquePoints, RespondFn } from "./builder";
-import { CAT, CHAIR, CHAIR_BLOCKERS, FIRE_LIGHT, STAR, TO_MOON, WINDOW, ROOM } from "./layout";
+import { CAT, CHAIR, CHAIR_BLOCKERS, FIRE_LIGHT, HEARTH, STAR, TO_MOON, WINDOW, ROOM } from "./layout";
 import type { Bulb } from "./string";
 import { perLoop } from "../score/score";
 
@@ -114,6 +114,23 @@ function inMoonBeam(x: number, y: number, z: number): boolean {
 	return Math.abs(hy - (WINDOW.y0 + WINDOW.y1) / 2) >= half;
 }
 
+/** Share of the direct fire light that still reaches the top of the chimney breast. */
+const BREAST_TOP = 0.1;
+/** Height above the firebox opening over which the glow on the bricks dies away. */
+const BREAST_FADE = 0.5;
+
+/**
+ * The fire burns inside the firebox, so the face of the chimney breast is lit only by what spills
+ * around the opening: bright at its edge, dark by mantel height. The point light alone (it stands
+ * in front of the breast so that the breast does not block it) would light that whole face evenly
+ * and leave the bulbs on the mantel nothing dark to show against.
+ */
+function breastFalloff(x: number, y: number, z: number): number {
+	if (x < HEARTH.mantel.x0 || x > HEARTH.mantel.x1 || z > HEARTH.mantel.z + 0.3) return 1;
+	const up = smoothstep(HEARTH.open.y1, HEARTH.open.y1 + BREAST_FADE, y);
+	return 1 - (1 - BREAST_TOP) * up;
+}
+
 const SKY_SOURCE: V3 = [(WINDOW.x0 + WINDOW.x1) / 2, (WINDOW.y0 + WINDOW.y1) / 2, ROOM.zBack + 0.25];
 
 export function createRespond(bulbs: readonly Bulb[]): RespondFn {
@@ -139,7 +156,7 @@ export function createRespond(bulbs: readonly Bulb[]): RespondFn {
 		inv = 1 / Math.sqrt(d2);
 		let wrap = Math.max(0, ((nx * dx + ny * dy + nz * dz) * inv + 0.35) / 1.35);
 		const shadow = fireBlocked(x + nx * 0.03, y + ny * 0.03, z + nz * 0.03) ? FIRE_SHADOW : 1;
-		let k = (FIRE_POWER * wrap * shadow) / (d2 + 0.35) + FIRE_FILL / (1 + 0.03 * d2);
+		let k = (FIRE_POWER * wrap * shadow * breastFalloff(x, y, z)) / (d2 + 0.35) + FIRE_FILL / (1 + 0.03 * d2);
 		for (let c = 0; c < 3; c++) out[CH_FIRE * 3 + c] = FIRE_COLOR[c] * k;
 
 		// Star: small unshadowed point light.

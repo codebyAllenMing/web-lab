@@ -35,6 +35,7 @@ frontend/src/
     objects/               one file per object, each exports build<Name>(b: PointBuilder)
       shell.ts             walls, floor, ceiling, beams (four objects)
       fireplace.ts         breast, firebox, slab, mantel, logs
+      garland.ts           greenery on the mantel edge that the first bulbs are wound into
       window.ts            window, curtains, outside (sky, snowy ground, house)
       tree.ts              trunk, foliage, baubles, star   presents.ts   wrapped boxes
       lights.ts            the wire of the string      wreath.ts     ring, bow
@@ -132,8 +133,9 @@ How to change the scene:
   flash that decays in 0.16 s, 0.35 s fade at its off time), the runner position and glow, the star
   (snaps on in 0.06 s and overshoots to about 2.5x its steady level, settling with a 0.14 s time constant, which also sets off
   the `starburst` particles through `starAge`; fades for 0.5 s after the last bulb goes out), the fire envelope
-  (`smoothstep(fire, fire + 2.5)` times `1 - smoothstep(dim, dim + 70 % of the rest)`) with flicker and a
-  burst at the pop, the embers (slower to die, never below 5 %), and the pop age that drives the sparks and
+  (`FIRE_LOW` 0.45 plus the rest times `smoothstep(fire, fire + 2.5)` times
+  `1 - smoothstep(dim, dim + 70 % of the rest)`: burning low from t = 0, full after the cue) with flicker and a
+  burst at the pop, the embers (slower to die, never below 55 %), and the pop age that drives the sparks and
   the ear.
 - Loop seam: every periodic term is `sin(TAU * phase * integer)` or `fract(phase * integer + seed)`;
   everything driven by the timetable is 0 (or at its floor) well before the end (`lastActivity()` is 38.63 s
@@ -249,6 +251,71 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
   density 7000 -> 2000 (7,618 -> 2,168 points; most never won a pixel). Total now 90,296 points at 1x.
   `lastActivity()` also covers the firework (`STAR_TAIL`), and `room.ts` warns if the loop length does not
   repeat the film grain a whole number of times. None of this was looked at in the browser.
+
+### Fire rework (2026-12-12, from the user's feedback)
+
+- **Flames as tongues with a random wave** (`particles/fire.ts`). Before: 700 particles rising
+  independently, each with its own small sine sway, which read as a fuzzy cloud. Now 7 tongues; the
+  particles of one tongue share a centre line, wide at the base and drawn to a point at the tip. The line's
+  sideways offset (up to 17 cm at the tip, raised from 11 at the user's request) is 1D value noise (16 lattice values per tongue, smoothstep interpolation) travelling
+  from base to tip and growing as `age^1.5`, plus a faster ripple; a third curve stretches the tongue's
+  height. 18 % of the particles stay low over the logs as a base. The user asked for a random curve
+  instead of a sine.
+- Loop seam with noise: the curve is periodic (16 cells) and the distance it travels per loop is rounded to
+  a whole number of periods (`travel()`), so t = 0 and t = loop sample the same values.
+- **The fire burns from the start** (`show.ts`, `FIRE_LOW` 0.45, `EMBER_FLOOR` 0.55): the user wanted flames
+  from the first frame. The `@fire` cue now raises the fire from low to full instead of lighting it, and the
+  dim cue lowers it back. The opening is therefore no longer lit by the moon alone.
+- **Bulbs made more visible** (`particles/bulbs.ts`): the user found them hard to notice, more so now that
+  the fire lights the room from the start. Core 1.5 -> 2.6 and radius 3 -> 4.2 cm, halo 0.085 -> 0.17 and
+  radius 13 -> 17 cm. The light the bulbs cast on the room (`BULB_POWER`) was left alone.
+- **Tried and removed: dark sprigs behind the wall bulbs.** Emissive points are additive and the tone map is
+  `1 - e^-x`, so a bulb over a fire-lit wall only makes a bright pixel paler, and raising the core
+  brightness bleaches every palette colour towards white (core therefore back down, 2.6 -> 1.9). One dark
+  opaque point behind each mantel and swag bulb was meant to give the colour something to stand against;
+  before the bulbs light it showed as a thick black band along the mantel and black squares on the wall,
+  which the user called eerie. Removed. Anything put behind the bulbs has to look right unlit too.
+- **Mantel bulbs 20 -> 9** (`string.ts`, `MANTEL_BULBS`; the tree spiral gets the other 11). The user still
+  found the first stretch hard to see but liked the tree. The difference between the two: on the mantel
+  20 bulbs shared 1.75 m, 9 cm apart, which is 3 pixels at 256x144, so cores and halos ran together into one
+  pale strip; on the tree the spacing was about 24 cm. Now about 19 cm on both.
+- **Fire light fades up the chimney breast** (`lighting.ts`, `breastFalloff()`). After two wrong guesses
+  the user asked for references first. Pixel-art Christmas hearths (an image search, about a dozen looked
+  at) agree on three things: mantel lights sit in a green garland, never bare on brick; the brick is dark
+  red-brown and only glows around the firebox opening; 8 to 12 saturated bulbs with clear gaps. Our point
+  light stands in front of the breast and lit its whole face evenly (k about 1.3 at mantel height). Now the
+  direct term falls to 10 % over the 0.5 m above the opening, for points within the mantel's width and
+  behind its front edge; the fill is unchanged. A real garland is the agreed second step if this is not
+  enough.
+- **Garland on the mantel** (`objects/garland.ts`, second step, asked for by the user after seeing the
+  first): 30 tube segments of uneven radius (about 8.5 cm) along the same scallops as the bulbs, berries by
+  `paint`, a tapering tail at each end; same recipe and albedo as the wreath. The mantel bulbs stand 9 cm in
+  front of its surface (`string.ts`), for the same reason as `BULB_OFFSET` on the tree, and no wire is drawn
+  along the mantel (`MANTEL_SAMPLES`).
+  First version, which the user called ugly: 6 cm radius, lighter green, outside the `breastFalloff()`
+  region. Rendered, it was a thin pale mint strip (the fire lit it from below at full strength) cut into
+  dashes by the dark wire, with yellow-green tails. Fixed by making it thicker, using the wreath's green,
+  widening the falloff region to 0.3 in front of the mantel so wreath and garland get the same light, and
+  dropping the wire there.
+- **Wreath, three attempts** (`objects/wreath.ts`).
+  1. Old style reworked (torus plus tufts, greens shaded by noise, berry clusters): still not liked; the
+     noise read as dirt.
+  2. The user picked a reference picture (green ring, yellow dots, gold bells under holly at the top, a large
+     red bow at the bottom, dark outline, flat colours). Done as one quad painted from signed-distance shapes
+     with an outline, then with three hard tones per material and a painted shadow. Rejected: flat, and then
+     "it does not belong here" next to the lit point-cloud objects.
+  3. Kept: the arrangement of that picture, built from real volumes lit by the room: torus with fine
+     low-contrast needles and sprigs for the outline, six gold baubles, two bells (body and rim) under two
+     holly leaves and two berries, a bow of two loops (cones flaring from the knot to a rounded, lifted end:
+     the bow-tie outline; plain ellipsoids merged into one red slab), a deeper knot and two darker tails.
+     Albedo times 1.9 (`BRIGHT`) because the breast is dim at that height. Parts: `wreath.ring`, `.baubles`,
+     `.top`, `.bow`. Only the manner and arrangement of the reference were used; its small figures were left out.
+  Lesson: take the layout from a 2D reference, keep the rendering manner of the scene.
+- **Looking at frames without a browser**: the automation tab could not load the local HTTPS page, and
+  several changes above were made blind and were wrong. The renderer is plain TypeScript with no DOM up to
+  the tone map, so a script outside the repo bundles `buildScene` / `updateScene` / `relight` / `project` /
+  `splat*` / bloom / `toneMapExact` with `vite build --ssr` and writes PNGs for given times. The garland fix
+  and the unlit frame were checked this way (256x144, 1x, no grain, no dot mask). Worth doing first next time.
 
 ## Measurements (2026-12-12)
 

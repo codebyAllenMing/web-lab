@@ -61,8 +61,13 @@ const STAR_FLASH_DECAY = 0.14;
 export const POP_TAIL = 1.4;
 /** How long after the star cue its firework is still in the air (particles/starburst.ts: longest life plus trail). */
 export const STAR_TAIL = 2;
-/** Embers never go fully dark, so t = 0 and t = loop show the same faint glow. */
-const EMBER_FLOOR = 0.05;
+/**
+ * The fire burns through the whole loop: low until the fire cue, full after it, low again after
+ * the dim cue. t = 0 and t = loop both sit at the low level, so the seam shows the same fire.
+ */
+const FIRE_LOW = 0.45;
+/** Embers under the low fire. */
+const EMBER_FLOOR = 0.55;
 
 export function sampleShow(tt: Timetable, time: number, s: ShowState): void {
 	const L = tt.loop;
@@ -106,7 +111,7 @@ export function sampleShow(tt: Timetable, time: number, s: ShowState): void {
 		(1 + 0.12 * Math.sin(TAU * phase * perLoop(23)));
 
 	s.popAge = t - pop;
-	const env = smoothstep(fire, fire + 2.5, t) * (1 - smoothstep(dim, dim + (L - dim) * 0.7, t));
+	const env = FIRE_LOW + (1 - FIRE_LOW) * smoothstep(fire, fire + 2.5, t) * (1 - smoothstep(dim, dim + (L - dim) * 0.7, t));
 	const flicker = 0.86 + 0.09 * Math.sin(TAU * phase * perLoop(97)) + 0.05 * Math.sin(TAU * (phase * perLoop(211) + 0.3));
 	const burst = s.popAge >= 0 ? 0.6 * Math.exp(-s.popAge / 0.22) : 0;
 	s.fireEnv = env;

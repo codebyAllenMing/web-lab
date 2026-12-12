@@ -16,10 +16,11 @@ export function createBulbs(): ParticleSystem {
 			let i = at;
 			for (let j = 0; j < BULBS; j++) {
 				const { pos, color } = STRING_BULBS[j];
-				const core = 1.5 * show.bulb[j];
-				const halo = 0.085 * show.bulb[j];
-				put(out, i++, pos[0], pos[1], pos[2], color[0] * core, color[1] * core, color[2] * core, 0.03);
-				put(out, i++, pos[0], pos[1], pos[2], color[0] * halo, color[1] * halo, color[2] * halo, 0.13);
+				// Bright enough to bloom, not so bright that the tone map bleaches every colour to white.
+				const core = 1.9 * show.bulb[j];
+				const halo = 0.17 * show.bulb[j];
+				put(out, i++, pos[0], pos[1], pos[2], color[0] * core, color[1] * core, color[2] * core, 0.042);
+				put(out, i++, pos[0], pos[1], pos[2], color[0] * halo, color[1] * halo, color[2] * halo, 0.17);
 			}
 			// Runner: a white-hot head with a fading tail behind it, and a soft halo.
 			const g = show.runnerGlow;

@@ -17,6 +17,7 @@ import { buildArmchair } from "./objects/armchair";
 import { buildBookshelf } from "./objects/bookshelf";
 import { animateCat, buildCat } from "./objects/cat";
 import { buildFireplace } from "./objects/fireplace";
+import { buildGarland } from "./objects/garland";
 import { buildLights } from "./objects/lights";
 import { buildPresents } from "./objects/presents";
 import { buildRug } from "./objects/rug";
@@ -42,6 +43,7 @@ const OBJECTS: ((b: PointBuilder) => void)[] = [
 	buildCeiling,
 	buildBeams,
 	buildFireplace,
+	buildGarland,
 	buildWreath,
 	buildWindow,
 	buildTree,

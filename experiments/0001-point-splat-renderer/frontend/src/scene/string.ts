@@ -13,14 +13,28 @@ export interface Bulb {
 type Stretch = { bulbs: number; at: (u: number) => V3 };
 
 const M = HEARTH.mantel;
-const MANTEL_END: V3 = [M.x1 - 0.03, M.y0 - 0.02, M.z + 0.04];
+/** Radius of the garland on the mantel edge (objects/garland.ts) that the first bulbs are wound into. */
+export const GARLAND_RADIUS = 0.085;
+const GARLAND_Z = M.z + 0.03 + GARLAND_RADIUS;
+const MANTEL_X0 = M.x0 + 0.05;
+const MANTEL_END: V3 = [M.x1 - 0.03, M.y0 - 0.02, GARLAND_Z + GARLAND_RADIUS + 0.09];
+
+/** Height of the scallops hanging from the front edge of the mantel, u = 0 (left) .. 1 (right). */
+function scallop(u: number): number {
+	return MANTEL_END[1] - 0.07 * Math.abs(Math.sin(Math.PI * 4 * u));
+}
+
+/** Centre line of the garland: the same scallops as the bulbs, behind them. */
+export function garlandPoint(u: number): V3 {
+	return [lerp(MANTEL_X0, MANTEL_END[0], u), scallop(u), GARLAND_Z];
+}
 const SPIRAL_Y0 = 0.5;
 const SPIRAL_Y1 = 2.24;
 const SPIRAL_TURNS = 4.25;
 /** How far the tree bulbs stand off the foliage. Closer than this and the branch tips around a bulb hide it. */
 const BULB_OFFSET = 0.09;
 /** Bulbs on the mantel and on the swag; the spiral gets the rest. */
-const MANTEL_BULBS = 20;
+const MANTEL_BULBS = 9;
 const SWAG_BULBS = 12;
 if (BULBS <= MANTEL_BULBS + SWAG_BULBS + 1) {
 	throw new Error(`BULBS (${BULBS}) leaves no bulbs for the tree spiral`);
@@ -39,9 +53,10 @@ const SPIRAL_START = spiral(0);
 
 const STRETCHES: Stretch[] = [
 	{
-		// Scallops hanging from the front edge of the mantel.
+		// Scallops hanging from the front edge of the mantel, standing off the garland: bulbs
+		// closer than about 9 cm to greenery are hidden by it (same as on the tree).
 		bulbs: MANTEL_BULBS,
-		at: (u) => [lerp(M.x0 + 0.05, MANTEL_END[0], u), MANTEL_END[1] - 0.07 * Math.abs(Math.sin(Math.PI * 4 * u)), MANTEL_END[2]],
+		at: (u) => [lerp(MANTEL_X0, MANTEL_END[0], u), scallop(u), MANTEL_END[2]],
 	},
 	{
 		// A swag from the mantel to the foot of the tree, sagging and leaning back to the wall.
@@ -93,6 +108,8 @@ function layOut(): { bulbs: Bulb[]; polyline: V3[] } {
 
 const laidOut = layOut();
 export const STRING_BULBS: readonly Bulb[] = laidOut.bulbs;
+/** Path samples of the mantel stretch: no wire is drawn there, it is hidden in the garland. */
+export const MANTEL_SAMPLES = STEPS + 1;
 /** For the wire geometry. */
 export const STRING_POLYLINE: readonly V3[] = laidOut.polyline;
 

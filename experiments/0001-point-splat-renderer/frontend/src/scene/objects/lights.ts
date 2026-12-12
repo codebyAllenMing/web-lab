@@ -3,13 +3,13 @@
 
 import type { V3 } from "../../renderer/math";
 import type { PointBuilder } from "../builder";
-import { STRING_POLYLINE } from "../string";
+import { MANTEL_SAMPLES, STRING_POLYLINE } from "../string";
 
 export function buildLights(b: PointBuilder): void {
 	b.object("lights", () => {
 		const wire: V3 = [0.05, 0.09, 0.05];
 		const towardsCamera: V3 = [0, 0.3, 0.95];
 		// One small point every few path samples; a tube would be thinner than a pixel anyway.
-		for (let i = 0; i < STRING_POLYLINE.length; i += 2) b.point(STRING_POLYLINE[i], towardsCamera, wire, 0.014);
+		for (let i = MANTEL_SAMPLES; i < STRING_POLYLINE.length; i += 2) b.point(STRING_POLYLINE[i], towardsCamera, wire, 0.014);
 	});
 }

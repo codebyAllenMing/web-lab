@@ -3,7 +3,7 @@ title: point-splat-renderer
 date: 2026-12-11
 tags: [typescript, react, canvas, animation, performance, web-audio]
 status: in-progress
-summary: Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (90,296 points, 40 s loop).
+summary: Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (100,523 points, 40 s loop).
 ---
 
 ## Goal
