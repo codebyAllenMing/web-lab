@@ -47,7 +47,7 @@ experiments/
 - The number gives order and uniqueness; the topic gives meaning.
 - Same topic again = new number (e.g. `0003-oauth-login`, `0047-oauth-login`).
 - **Only the coordinator assigns numbers** (next = highest existing + 1).
-- **A removed experiment's number is not reused.** Removed so far: 0002. The next number is the highest ever used + 1.
+- A removed experiment frees its number. Anything that still refers to it (`KNOWLEDGE.md`, other NOTES) names it by topic, not by number.
 
 ## Roles (parallel work)
 
@@ -69,7 +69,7 @@ Review loop: worker reports → coordinator dispatches `lab-checker` → problem
 ## Starting a new experiment (coordinator)
 
 1. Agree with the user on the topic and what to try.
-2. Number = highest ever used + 1 (see "Naming and numbering" for removed numbers). Create `experiments/NNNN-topic/` with `README.md` (front matter filled, `status: in-progress`) and an empty `NOTES.md`.
+2. Number = highest existing + 1. Create `experiments/NNNN-topic/` with `README.md` (front matter filled, `status: in-progress`) and an empty `NOTES.md`.
 3. If it needs a database: `./lab db new NNNN`.
 4. Dispatch a `lab-worker` with: folder path, number, goal, stack, ports, relevant `KNOWLEDGE.md` items.
 

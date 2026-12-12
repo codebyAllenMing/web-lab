@@ -20,10 +20,10 @@ frontend/src/
     timetable.ts           buildTimetable(): runner, its inversion to bulbOn/bulbOff, the cue times
     show.ts                sampleShow(timetable, t, state): bulb brightness, star, fire, ember, pop age, note, phase
   audio/
-    voice.ts, tickWorker.ts  copied unchanged from experiment 0002 (voice.ts = music box, kept as an alternative)
+    voice.ts, tickWorker.ts  copied unchanged from the removed experiment `audio-clock-sync` (voice.ts = music box, kept as an alternative)
     piano.ts               the voice in use: synthesized piano, playPianoNote(ctx, dest, f, when, velocity)
-    clock.ts               copied from 0002, trimmed
-    scheduler.ts           copied from 0002, adapted to events timed in seconds; INSTRUMENT, OCTAVE_SHIFT,
+    clock.ts               copied from `audio-clock-sync`, trimmed
+    scheduler.ts           copied from `audio-clock-sync`, adapted to events timed in seconds; INSTRUMENT, OCTAVE_SHIFT,
                            and how notes are played (velocity, lateness, rolled chords)
     player.ts              AudioContext + scheduler + reverb; time() = currentTime - outputLatency - startTime
   scene/
@@ -155,7 +155,7 @@ How to change the scene:
 
 ## Mechanism 5: audio
 
-- Copied from experiment 0002 (`audio-clock-sync`, since removed from the repo; see `KNOWLEDGE.md`), not imported. `voice.ts` and `tickWorker.ts` unchanged; `clock.ts` trimmed;
+- Copied from the experiment `audio-clock-sync` (since removed from the repo; see `KNOWLEDGE.md`), not imported. `voice.ts` and `tickWorker.ts` unchanged; `clock.ts` trimmed;
   `scheduler.ts` changed: events are `ScoreNote`s with `time` in seconds, scheduled at
   `startTime + loop * loopSeconds + note.time` (computed from the loop number, never accumulated), chords play one
   voice per frequency, always on the Worker timer, 25 ms tick and 400 ms lookahead.
@@ -373,7 +373,7 @@ Points 2x and 4x, and `glow radius`, were not measured in this version.
 - **A main-thread stall longer than the scheduler's lookahead drops notes.** The Worker only supplies the
   timer; `tick()` runs on the main thread. The bench button blocks for about 0.8 s and a scene rebuild at 4x
   for about 0.33 s (both figures from the checker's review, not measured here). So: `points` and `bench` are
-  disabled while the music plays, and the lookahead is 400 ms instead of 0002's 100 ms (start times are exact
+  disabled while the music plays, and the lookahead is 400 ms instead of the 100 ms used in `audio-clock-sync` (start times are exact
   either way). Still exposed: changing the resolution (new engine, new canvas buffers), anything else that
   blocks for more than 400 ms, and a background tab if the Worker timer is throttled. Dropped notes are
   counted in the HUD.
@@ -388,7 +388,7 @@ Points 2x and 4x, and `glow radius`, were not measured in this version.
 - **Audio**: the user played it and accepted the sound by ear. Not measured or deliberately exercised: the
   audio-to-picture offset, the dropped-note counter, the `ready` status during the lead-in, the re-anchored
   fallback clock, the locked controls and the cleanup on Fast Refresh.
-- `currentTime - outputLatency` advances in render-quantum steps (about 2.7-2.9 ms); experiment 0002 found
+- `currentTime - outputLatency` advances in render-quantum steps (about 2.7-2.9 ms); the `audio-clock-sync` experiment found
   `getOutputTimestamp()` extrapolated with `performance.now()` smoother. `clock.ts` still computes it
   (`viaTimestamp`); `player.time()` uses `viaLatency` as specified. Whether the steps are visible in the
   snow or the runner was not checked.
