@@ -119,6 +119,28 @@ Create with the official tool, then apply:
 - Package manager: **pnpm** only. Node version: `.nvmrc` (an experiment may override it).
 - When a new framework is used for the first time, add its row to this table (coordinator).
 
+### Imports: `@/` alias, not relative paths
+
+Inside a frontend, import modules from the source root with `@/`, never with `./` or `../`:
+
+```ts
+import { buildScene } from "@/scene/room";      // yes
+import { buildScene } from "../scene/room";     // no
+```
+
+Set the alias up right after scaffolding. It has to be declared for both tools that resolve imports:
+
+| Frontend | Type checker / editor | Bundler |
+|---|---|---|
+| React, Vue (Vite) | `tsconfig.app.json`: `"paths": { "@/*": ["./src/*"] }` | `vite.config.ts`: `resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } }` |
+| Angular | `tsconfig.json`: `"paths": { "@/*": ["./src/app/*"] }` | nothing more: the Angular builder reads `paths` |
+| Next | `tsconfig.json`: `"paths": { "@/*": ["./src/*"] }` (answer yes to the import alias question of `create-next-app`) | nothing more: Next reads `paths` |
+
+Two things stay relative, because they are resolved against the importing file and not as modules:
+side-effect imports of assets (`import "./index.css"`) and `new URL("./worker.ts", import.meta.url)`.
+
+Reference: experiment 0001. Older experiments are not converted unless the user asks.
+
 ## Backend conventions (all languages)
 
 - Port **20000 + number**.
