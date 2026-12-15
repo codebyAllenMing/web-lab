@@ -30,6 +30,20 @@ Some of it is not physics, and says so in the code: the moon is placed by hand (
 the view in a second of the compressed night), the dappled shade on the deck is a pattern rather than a
 tree's shadow, and the orange glow under the glass at sunset is painted where the picture wants it.
 
+## What it runs on
+
+| | Version | Used for |
+|---|---|---|
+| Python | 3.13 (built and run on 3.13.13) | everything |
+| NumPy | 2.5.5 | all of the rendering and all of the sound |
+| Pillow | 13.0.0 | reading and writing images, the text of the exported video |
+| uv | 0.12 | the interpreter, the environment and the lockfile (`uv.lock` pins the versions above) |
+| ffmpeg | 7.1 | only `tools.export`: encoding the frames and the sound into a video |
+
+The Python standard library does the rest: `wave` writes the sound files, `http.server` and `ssl` serve the
+viewer. Built on a MacBook Air M2; nothing in it is specific to that machine except the system font the
+exported video uses for its code panel.
+
 ## How it was built
 
 The idea comes from a public creative-coding post: a pixel-art room over one day, rendered by about a
