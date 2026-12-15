@@ -46,6 +46,10 @@ steelpan` or `ukulele` for another lead) into `out/audio/music.wav`.
 Other music is the user's own choice: put a file (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`) in `audio/` and the
 viewer plays it over the ambience. Sound starts with Play; each track has a volume slider.
 
+Video for a feed: `uv run python -m tools.export` writes `out/export/beach.mp4` (1080x1350, 60 s, 30 fps, with
+sound): the scene above, the renderer's own source scrolling below. It needs `ffmpeg` and takes about 8
+minutes; `--still file.png --at 18:30` writes one composed frame instead.
+
 ## Conclusion
 
 It works, and the method read off the video holds: with a fixed camera the geometry is ray-cast once into
@@ -73,8 +77,8 @@ What was learned beyond the renderer:
   phases possible with a review after the first and the fifth. What the coordinator could not perceive
   (sound) it could only check by numbers, and said so; the user's ear decided.
 
-What is still off against the references is listed phase by phase in `NOTES.md`. Not done: export to mp4,
-the code panel of the piece studied, a last review of phase 6 and of the sound.
+What is still off against the references is listed phase by phase in `NOTES.md`. Not done: a last review of
+phase 6, the sound and the export.
 
 ## Status
 

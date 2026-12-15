@@ -42,7 +42,8 @@ async function loadTracks() {
         volume.type = "range";
         volume.min = 0;
         volume.max = 100;
-        volume.value = item.kind === "music" ? 55 : 80;
+        // The surf sits behind the music (the user turns it down every time): as in tools/export.py.
+        volume.value = item.name === "ambience" ? 35 : item.kind === "music" ? 55 : 85;
         label.append(`${item.name} `, volume);
         panel.append(label);
         const track = { ...item, volume, buffer: null, gain: null, source: null, failed: false };

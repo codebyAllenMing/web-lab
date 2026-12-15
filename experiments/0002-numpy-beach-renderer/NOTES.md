@@ -564,6 +564,27 @@ first (notes that ring past the end are added round to the beginning).
   (night); the harmony voice lands on chord tones. Whether it sounds light, and like a ukulele, is for the
   user's ears.
 
+### Export for Instagram (2026-12-15)
+
+`tools/export.py` writes `out/export/beach.mp4`: 1080x1350 (4:5, the tallest a feed shows; the user posts to
+the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. Frames are piped to `ffmpeg`
+(a system tool, not a Python dependency); a GIF was ruled out (no sound, 256 colours, not accepted as a post).
+
+- **Layout**: the scene 3 times enlarged (960x540, a whole number so every pixel is the same size, 60 px of
+  margin either side), a line with the scene clock, the part of the day, the sun's or the moon's elevation
+  and the wind, then a code panel, then a status bar. No dot matrix: at 3x a dot is under 3 px and would
+  turn to mush on a phone.
+- **The code panel is a tour, not a trace.** It shows the real source of 15 functions (`inspect.getsource`,
+  coloured by a small regex highlighter), each during the hours when what it computes is most on screen
+  (`dapple` in the afternoon, `_sources` at sunset, `moon_position` at night), cut to as many lines as its
+  time allows at 2.3 lines a second, laid end to end so that the last line runs into the first. The bar that
+  moves down line by line is staging: every frame runs all of it. The user asked whether code and picture
+  were really in step, was told this, and chose to keep it as it is.
+- **Sound**: ambience at 0.4 of the music, the whole at 0.7 of full scale (the user turns the surf down
+  every time; the viewer's default for it went from 80 to 35 as well).
+- Verified by `ffprobe` only (size, frame count, duration, codecs) and by looking at two composed stills
+  (15:00, 18:30). The user watched the file and accepted it.
+
 ## Open questions for the object agents and the coordinator
 
 - No supersampling yet. The palm notes ask for it on the palm's pixels only (one-pixel leaflets flicker).
