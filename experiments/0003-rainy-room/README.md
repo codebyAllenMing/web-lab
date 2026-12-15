@@ -14,7 +14,14 @@ reflections. The scene comes first as plain boxes; only then is a reference imag
 
 ## How to run
 
-Not written yet.
+From this folder (Python 3.13 through `uv`; dependencies: numpy, pillow):
+
+```sh
+uv sync                                  # once
+uv run python -m tools.shot              # the quiet room and the room with a car -> out/shots/
+uv run python -m tools.shot --car=-3.5,-2 # cars at these places on the street (z in metres)
+uv run python -m tools.shot --occlusion  # also the corner occlusion on its own
+```
 
 ## Conclusion
 
@@ -22,4 +29,5 @@ Not reached yet.
 
 ## Status
 
-In progress: scene, light and script agreed. No code yet.
+In progress: the blockout (plain boxes, occlusion, one car's headlights) renders stills. The camera is
+accepted; next is a reference image made from that render. No detail and no animation yet.
