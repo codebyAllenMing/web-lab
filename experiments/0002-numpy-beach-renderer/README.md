@@ -77,7 +77,9 @@ What was learned beyond the renderer:
   phases possible with a review after the first and the fifth. What the coordinator could not perceive
   (sound) it could only check by numbers, and said so; the user's ear decided.
 
-What is still off against the references is listed phase by phase in `NOTES.md`. Not done: a last review of
+How the picture is computed, how the project was built and which AI models did which part is told for a
+reader in `MAKING-OF.md` (code and notes by Claude Fable 5.2 and Claude Opus 5.5 in Claude Code, directed and
+judged by a person). What is still off against the references is listed phase by phase in `NOTES.md`. Not done: a last review of
 phase 6, the sound and the export.
 
 ## Status
