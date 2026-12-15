@@ -1,0 +1,5 @@
+# Rendered frames and images
+out/
+
+# Personal data for the hidden details (see NOTES.md). Never committed.
+private/
