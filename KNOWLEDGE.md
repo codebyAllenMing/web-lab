@@ -26,6 +26,16 @@ code had been copied into 0001; its measurements and method are in the git histo
 - `vite.config.ts`: read `infra/certs/` only when `command === "serve"`, resolved from `import.meta.url`, so `pnpm build` does not depend on the certificate. *([0001](experiments/0001-point-splat-renderer))*
 - When an effect owns a render loop or an `AudioContext`, React `StrictMode` builds and tears it down twice in dev; both experiments removed it. *([0001](experiments/0001-point-splat-renderer), audio-clock-sync, removed)*
 
+## Rendering
+
+- Fixed camera, software renderer: ray-cast the static geometry once into per-pixel buffers (position, normal, material) and recompute only the light each frame; 320x180 in NumPy runs at about 25 ms per frame for sky and a few boxes, about 160 ms for a full scene with 150 moving masked cards and a shadow-casting lamp. *([0002](experiments/0002-numpy-beach-renderer))*
+- To put the horizon off-centre with a fixed camera, shift the lens instead of pitching the camera: verticals stay vertical. *([0002](experiments/0002-numpy-beach-renderer))*
+- Interpolate colour tables gamma-encoded (`** (1 / 2.2)`, interpolate, `** 2.2`): in linear RGB the last steps toward a dark colour are tiny numbers but large steps on screen, seen as a flicker. *([0002](experiments/0002-numpy-beach-renderer))*
+- Matching a reference image: sample the reference and the render at the same points and compare numbers; take the target colour back through your own tone map before using it as a linear value. *([0002](experiments/0002-numpy-beach-renderer))*
+- A seamless loop without periodic noise: give every moving thing a whole number of cycles per loop, and let anything that cannot return to its start dissolve and be born again while it is nearly invisible. Verify by diffing every pair of neighbouring frames, the last against the first included. *([0002](experiments/0002-numpy-beach-renderer))*
+- Painted-looking cumulus clouds: fill a hand-drawn height envelope with blobs (metaball outline, flat base) and shade the small blobs one by one as spheres; thresholded noise reads as cotton wool. *([0002](experiments/0002-numpy-beach-renderer))*
+- When an AI agent builds something to match a reference image, the brief must say which region of the image it is and what it should look like; "clouds that drift" gets generic clouds. *([0002](experiments/0002-numpy-beach-renderer))*
+
 ## Backend
 
 ## Tooling
@@ -33,3 +43,6 @@ code had been copied into 0001; its measurements and method are in the git histo
 - `pnpm create vite <dir> --template react-ts` needs `--no-interactive` when there is no TTY. *([0001](experiments/0001-point-splat-renderer))*
 - create-vite 9.4 react-ts scaffold: Vite 8, React 19, oxlint instead of ESLint, and `erasableSyntaxOnly` in tsconfig (no enums, no constructor parameter properties). It needs no `allowBuilds` entry on pnpm 11. *([0001](experiments/0001-point-splat-renderer), audio-clock-sync, removed)*
 - Vite 8: `new Worker(new URL("./x.ts", import.meta.url), { type: "module" })` works in dev and build without configuration. *(audio-clock-sync, removed)*
+- `uv run` looks for `pyproject.toml` from the current directory upward; run from the repo root it silently uses another Python on the PATH and fails with `No module named ...`. Run from the experiment folder or pass `--directory`. *([0002](experiments/0002-numpy-beach-renderer))*
+- A global gitignore may list `.python-version`; re-include it in the repo's `.gitignore` (`!.python-version`) or it never gets committed. *([0002](experiments/0002-numpy-beach-renderer))*
+- An HTTPS static server needs no dependency in Python: `http.server` plus `ssl.SSLContext.load_cert_chain` with the shared mkcert certificate. *([0002](experiments/0002-numpy-beach-renderer))*

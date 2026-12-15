@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px; background: #16181d; color: #d8dbe2; font: 14px/1.4 system-ui, sans-serif; }
+header, .options { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+#slider { flex: 1; min-width: 240px; }
+#clock { font: 600 22px/1 ui-monospace, monospace; min-width: 4.2em; color: #ffd27a; }
+#info, #status, .keys { color: #8b909c; font-size: 12px; }
+button, select { background: #272b33; color: inherit; border: 1px solid #3a3f4a; border-radius: 4px; padding: 4px 10px; font: inherit; }
+button { cursor: pointer; min-width: 5em; }
+#stage { display: flex; gap: 8px; align-items: flex-start; overflow: auto; width: 100%; }
+/* Frames are 320x180; each pixel becomes a crisp square. */
+#frame { image-rendering: pixelated; flex: none; background: #000; }
+/* The dot-matrix look: the ground between the dots (post.DOT_GROUND) shows through the canvas. */
+#frame.dots { background: #090a0d; }
+label.disabled { color: #5d626d; }
+#ref { flex: none; }
+#stage.toggle.show-ref #frame { display: none; }
+#stage.toggle:not(.show-ref) #ref { display: none; }

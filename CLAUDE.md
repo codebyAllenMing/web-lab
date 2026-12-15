@@ -166,8 +166,11 @@ Reference: experiment 0001. Older experiments are not converted unless the user 
 - Code that is run, not installed: set `[tool.uv] package = false` and run modules from the experiment folder
   with `uv run python -m pkg.module`. Use absolute imports from the experiment root (`from beach.camera import …`).
 - Run everything through `uv run …`; it syncs the environment from the lockfile first.
+- Formatting: PEP 8, indent with 4 spaces (not tabs), unlike the other languages here.
+  Lines up to 120 characters.
 - Names: functions, variables, modules, files in snake_case; classes in PascalCase. Data that crosses a
   boundary (DB columns, JSON, Pydantic schemas) is camelCase, as in the other languages.
+  Exception: single capital letters for vectors and arrays in numeric code (`P`, `N`, `L`) are fine.
 - Reference: experiment 0002.
 
 ### Java

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>numpy-beach-renderer viewer</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header>
+    <button id="play" title="Space">Play</button>
+    <input id="slider" type="range" min="0" max="0" value="0" step="1">
+    <output id="clock">--:--</output>
+    <span id="info"></span>
+</header>
+<div class="options">
+    <label>Scale
+        <select id="scale">
+            <option value="fit" selected>fit</option><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option>
+        </select>
+    </label>
+    <label><input id="dots" type="checkbox"> Dots</label>
+    <label>Reference
+        <select id="reference">
+            <option value="">none</option>
+            <option value="afternoon">afternoon</option>
+            <option value="sunset">sunset</option>
+            <option value="night">night</option>
+        </select>
+    </label>
+    <label>Compare
+        <select id="mode">
+            <option value="side">side by side</option>
+            <option value="toggle">toggle (hold C, or the button)</option>
+        </select>
+    </label>
+    <button id="flip" hidden>Show reference</button>
+    <span id="status"></span>
+</div>
+<main id="stage">
+    <canvas id="frame" width="320" height="180"></canvas>
+    <img id="ref" alt="reference image" hidden>
+</main>
+<p class="keys">Space: play / pause · Left / Right: one frame · Home: first frame · C: hold to see the reference (toggle mode)</p>
+<script src="viewer.js"></script>
+</body>
+</html>
