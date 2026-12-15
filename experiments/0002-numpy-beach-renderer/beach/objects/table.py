@@ -24,11 +24,11 @@ import numpy as np
 
 from beach import config, lighting
 from beach.camera import FOCAL, x_at, y_at, z_on_floor
-from beach.noise import fbm, value_noise
+from beach.noise import fbm, smoothstep, value_noise
 from beach.objects.lantern import FLAME_REST, LIGHT_COLOR, LIGHT_RADIUS, light_level
 from beach.objects.veranda import PARTS as VERANDA_PARTS
 from beach.objects.veranda import Veranda
-from beach.shapes import Box, Card, Cylinder
+from beach.shapes import Box, Card, Cylinder, rot_z
 from beach.types import BaseObject, Frame, Material, State
 
 # --- Table, measured on reference/afternoon.png -----------------------------------------------------
@@ -67,7 +67,6 @@ WALL = 0.002                            # the liquid is this much narrower than 
 SLICE_C = (x_at(45.8, ZG), y_at(51.3, ZG))
 SLICE_R = 2.4 * WIDTH_PC
 SHADOW_SHIFT = 0.85     # metres: the roof's shadow is tested this far beyond the table (see paint)
-SHADOW_THROUGH = 0.35   # share of the sun that gets through the drink onto the table
 
 # --- Colours (linear albedo; solved against the light at 15:00, see NOTES phase 5) -------------------
 TOP_WOOD = np.array([0.78, 0.262, 0.074])
@@ -86,6 +85,30 @@ FLESH = np.array([0.86, 0.30, 0.004])
 PITH = np.array([0.90, 0.55, 0.16])
 STRAW = np.array([0.075, 0.065, 0.045])
 GLASS_TINT = (0.85, 0.93, 1.0)
+
+# --- What moves in the drink (asked for by the user: it stood too still) ------------------------------
+# Ice: cubes floating under the surface, each (metres right of the axis, depth of its centre below the
+# surface, size, cycles per loop of its bobbing, phase). They bob, drift a little sideways and turn.
+ICE_CUBES = ((-0.038, 0.030, 0.050, 9, 0.00), (0.034, 0.026, 0.046, 11, 0.27), (-0.004, 0.078, 0.052, 7, 0.49),
+             (0.046, 0.086, 0.044, 13, 0.70), (-0.050, 0.092, 0.046, 10, 0.88))
+ICE_BOB, ICE_DRIFT, ICE_TURN = 0.008, 0.004, 12.0     # metres, metres, degrees
+# Bubbles: (place across the bowl, -1 .. 1 of its half-width; lives per loop; phase). Each rises from
+# the bottom of the bowl to the surface in one life, wavering.
+BUBBLES = ((-0.55, 17, 0.00), (0.35, 21, 0.31), (-0.15, 15, 0.62), (0.60, 19, 0.13), (0.05, 23, 0.47),
+           (-0.40, 16, 0.80), (0.25, 18, 0.93), (-0.70, 20, 0.55), (0.48, 14, 0.21))
+BUBBLE_R = 0.008                                      # metres: about a pixel
+# The straw leans in the glass and stirs with the wind: degrees per unit of wind above the mean, and
+# a small swing of its own (cycles per loop).
+STRAW_FOOT, STRAW_BEND, STRAW_TIP = (48.9, 66.0), (51.2, 45.0), (52.7, 43.8)
+STRAW_LEAN, STRAW_SWING, STRAW_CYCLES = 5.0, 0.7, 17
+# Light that has come through the drink onto the table: orange, gathered into bright moving streaks
+# (the liquid is a lens that never keeps still).
+THROUGH_TINT = np.array([1.0, 0.60, 0.16])
+THROUGH_DIM, THROUGH_BRIGHT = 0.30, 1.9               # share of the light: between streaks, in a streak
+# With the sun low, or by the lantern, the true patch of light falls beyond the table (the bowl stands
+# 10 cm above it). sunset.png has a glow on the table all the same, on the side away from the light:
+# it is painted there, GLOW_LONG by GLOW_WIDE metres, starting at the glass's foot.
+GLOW, GLOW_LONG, GLOW_WIDE = 0.9, 0.17, 0.055
 
 _LUMA = np.array([0.2126, 0.7152, 0.0722])
 
@@ -119,14 +142,34 @@ def _face(seed: int, along: int, scale: float = 1.0):
 
 
 def _liquid(P: np.ndarray, uv=None) -> np.ndarray:
-    """Orange at the bottom, paler and more yellow toward the surface, ice under the surface."""
+    """Orange at the bottom, paler and more yellow toward the surface. The ice is added in paint()."""
     y0, y1 = y_at(BOWL_ROW, ZG), y_at(SURFACE_ROW, ZG)
     h = np.clip((P[:, 1] - y0) / (y1 - y0), 0.0, 1.0)
     stops = np.linspace(0.0, 1.0, len(LIQUID))
-    color = np.stack([np.interp(h, stops, LIQUID[:, i]) for i in range(3)], axis=1)
-    cubes = value_noise((P[:, 0] - XG) / 0.045 + 3.0, P[:, 1] / 0.05, 9)
-    ice = np.clip((h - 0.62) / 0.25, 0.0, 1.0) * np.clip((cubes - 0.45) / 0.2, 0.0, 1.0)
-    return color + (ICE - color) * (0.75 * ice)[:, None]
+    return np.stack([np.interp(h, stops, LIQUID[:, i]) for i in range(3)], axis=1)
+
+
+def _ice(P: np.ndarray, s: State) -> tuple[np.ndarray, np.ndarray]:
+    """The ice at this moment: how much of each point is ice (0..1), and how near it is to a cube's edge."""
+    surface = y_at(SURFACE_ROW, ZG)
+    body, edge = np.zeros(len(P)), np.zeros(len(P))
+    for i, (dx, depth, size, cycles, phase) in enumerate(ICE_CUBES):
+        u = P[:, 0] - (XG + dx + ICE_DRIFT * np.sin(s.phase(cycles - 2, 2.0 * phase)))
+        v = P[:, 1] - (surface - depth + ICE_BOB * np.sin(s.phase(cycles, phase)))
+        turn = np.radians(20.0 * i + ICE_TURN * np.sin(s.phase(cycles - 3, phase)))
+        c, k = np.cos(turn), np.sin(turn)
+        d = np.maximum(np.abs(c * u + k * v), np.abs(c * v - k * u)) - 0.5 * size   # < 0 inside the cube
+        body = np.maximum(body, smoothstep(0.004, -0.004, d))
+        edge = np.maximum(edge, np.exp(-(d / 0.005) ** 2) * (d < 0.004))
+    return body, edge
+
+
+def _caustic(P: np.ndarray, s: State) -> np.ndarray:
+    """Streaks of gathered light on the table under the drink, 0..1, sliding as the liquid stirs."""
+    x, z = P[:, 0] - XG, P[:, 2] - ZG
+    a = np.sin(70.0 * x + 22.0 * z + s.phase(7)) * np.sin(31.0 * z - 14.0 * x - s.phase(5, 0.2))
+    b = np.sin(44.0 * x - 37.0 * z + s.phase(4, 0.6))
+    return np.clip(0.55 * a + 0.45 * b, 0.0, 1.0) ** 1.5
 
 
 def _slice_mask(u: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -187,15 +230,7 @@ class Table(BaseObject):
         shapes.append(Card((SLICE_C[0] - SLICE_R, SLICE_C[1] + SLICE_R, z_slice), (2 * SLICE_R, 0.0, 0.0),
                            (0.0, -2 * SLICE_R, 0.0), _slice_mask,
                            Material(_slice, translucency=0.5, casts_shadow=False, shadowed=0.0)))
-        straw = Material(tuple(STRAW), casts_shadow=False, shadowed=0.0)
         self._slice_part = len(shapes) - 1
-        foot, bend, tip = (48.9, 66.0), (51.2, 45.0), (52.7, 43.8)
-
-        def at(p) -> np.ndarray:
-            return np.array([x_at(p[0], ZG), y_at(p[1], ZG), ZG])
-
-        shapes.append(Cylinder(at(foot), at(bend), 0.008, straw))
-        shapes.append(Cylinder(at(bend), at(tip), 0.008, straw))
 
         glass = Material(GLASS_TINT, "glass", alpha=0.10)
         rows = np.arange(RIM_ROW, SURFACE_ROW + 0.01, STEP)
@@ -212,6 +247,19 @@ class Table(BaseObject):
 
     def static_shapes(self):
         return self._shapes
+
+    def moving_shapes(self, s: State):
+        """The straw: it rests on the bottom of the bowl and leans with the wind, stirring a little."""
+        def at(p) -> np.ndarray:
+            return np.array([x_at(p[0], ZG), y_at(p[1], ZG), ZG])
+
+        gust, _ = s.wind(XG, H_TOP + 0.4, ZG)
+        lean = STRAW_LEAN * (float(gust) - 0.6) + STRAW_SWING * np.sin(s.phase(STRAW_CYCLES))
+        turn = rot_z(-lean)   # the wind blows to the right: the top of the straw goes with it
+        foot = at(STRAW_FOOT)
+        bend, tip = foot + turn @ (at(STRAW_BEND) - foot), foot + turn @ (at(STRAW_TIP) - foot)
+        straw = Material(tuple(STRAW), casts_shadow=False, shadowed=0.0)
+        return [Cylinder(foot, bend, 0.008, straw), Cylinder(bend, tip, 0.008, straw)]
 
     def paint(self, s: State, frame: Frame) -> None:
         self._paint_top(s, frame)
@@ -233,6 +281,9 @@ class Table(BaseObject):
             self._roof = [veranda[VERANDA_PARTS.index("roof")], veranda[VERANDA_PARTS.index("beam")]]
         P, N = frame.P[idx], frame.N[idx]
         lost = np.zeros((idx.size, 3))
+        # What comes through the drink: orange, dim between the streaks and brighter than the light around
+        # in them (the bowl gathers it).
+        through = THROUGH_TINT * (THROUGH_DIM + (THROUGH_BRIGHT - THROUGH_DIM) * _caustic(P, s))[:, None]
         for light_dir, light_color in lighting.directional_lights(s):
             amount = np.clip(N @ light_dir, 0.0, None) ** config.GRAZING_POWER
             origins = P + N * lighting.BIAS
@@ -240,18 +291,39 @@ class Table(BaseObject):
             # that the table goes into the roof's shade when the deck around it does.
             roof = lighting.occluded_directional(origins + (0.0, 0.0, SHADOW_SHIFT), light_dir, self._roof)
             drink = lighting.occluded_directional(origins, light_dir, self._liquid_shapes)
-            seen = np.where(roof, 0.0, np.where(drink, SHADOW_THROUGH, 1.0))
-            lost += light_color * (amount * lighting.dapple(P, light_dir, s) * (1.0 - seen))[:, None]
-        if not lost.any():
-            return
+            seen = np.where(roof, 0.0, 1.0)[:, None] * np.ones(3)
+            seen[drink & ~roof] = through[drink & ~roof]
+            lost += light_color * (amount * lighting.dapple(P, light_dir, s))[:, None] * (1.0 - seen)
         lost *= _top(P)
         share = config.NIGHT_SHARE * s.stars
         if share > 0.0:
             lost = lost * (1.0 - share) + (lost @ _LUMA)[:, None] * np.asarray(config.NIGHT_TINT) * share
         frame.color[idx] = np.maximum(frame.color[idx] - lost, 0.0)
+        # The glow on the table away from a low sun, and away from the lantern (see GLOW).
+        wood = _top(P)
+        low = float(smoothstep(32.0, 12.0, s.sun_elevation))
+        if low > 0.0 and s.sun_color.max() > 0.0:
+            frame.color[idx] += wood * self._glow(P, -s.sun_dir, s) * (s.sun_color * low)
+        level = light_level(s)
+        if level > 0.0:
+            away = np.array([XG, 0.0, ZG]) - FLAME_REST
+            reach = 1.0 / (1.0 + (np.linalg.norm(away) / LIGHT_RADIUS) ** 2)
+            frame.color[idx] += wood * self._glow(P, away, s) * (LIGHT_COLOR * (level * reach * 1.6))
+
+    @staticmethod
+    def _glow(P: np.ndarray, away, s: State) -> np.ndarray:
+        """Orange light on the table top, (n, 3): a streak from the glass's foot in the direction `away`
+        (only its horizontal part counts), gathered into moving bright streaks like the true patch."""
+        d = np.array([away[0], away[2]], dtype=float)
+        d /= max(float(np.linalg.norm(d)), 1e-6)
+        x, z = P[:, 0] - XG, P[:, 2] - ZG
+        along, across = x * d[0] + z * d[1], -x * d[1] + z * d[0]
+        shape = (np.exp(-((along - 0.9 * GLOW_LONG) / GLOW_LONG) ** 2 - (across / GLOW_WIDE) ** 2)
+                 * smoothstep(-0.02, 0.05, along))
+        return GLOW * THROUGH_TINT * (shape * (0.45 + 0.9 * _caustic(P, s)))[:, None]
 
     def _paint_liquid(self, s: State, frame: Frame) -> None:
-        """Light scattered inside the liquid, and a glint down the left of the bowl."""
+        """Light scattered inside the liquid, the floating ice, a glint down the left of the bowl, bubbles."""
         glow = np.zeros(3)
         for _, light_color in lighting.directional_lights(s):
             glow = glow + SCATTER * light_color
@@ -278,7 +350,11 @@ class Table(BaseObject):
         if idx.size == 0:
             return
         P = frame.P[idx]
-        albedo = _liquid(P)
+        base = _liquid(P)
+        ice, edge = _ice(P, s)
+        albedo = base + (ICE - base) * (0.75 * ice)[:, None] + (0.35 * edge)[:, None] * (1.0 - base)
+        # The core lit the liquid without ice (the static albedo): turn that into the liquid with ice.
+        frame.color[idx] *= np.where(ice[:, None] + edge[:, None] > 0.0, albedo / np.maximum(base, 0.004), 1.0)
         frame.color[idx] *= keep
         inside = scattered(albedo) * keep + albedo * lamp
         # The glint: a soft streak at 0.55 of the radius, left of the axis. It slides a little up and
@@ -289,4 +365,16 @@ class Table(BaseObject):
         streak = np.exp(-((across + 0.55) / 0.16) ** 2) * np.exp(-((row - centre) / 3.6) ** 2)
         around = float(s.ambient_sky @ _LUMA) + 0.25 * float(s.events.get("lantern") or 0.0)
         glint = (0.55 + 0.2 * np.sin(s.phase(5))) * around * streak
-        frame.color[idx] += inside + glint[:, None] * np.array([1.0, 0.9, 0.7])
+        # Bubbles: bright specks rising from the bottom of the bowl to the surface, hidden behind the ice.
+        y0, y1 = y_at(BOWL_ROW, ZG), y_at(SURFACE_ROW, ZG)
+        half = np.maximum(_half(row), 1e-3)
+        specks = np.zeros(idx.size)
+        for i, (place, lives, phase) in enumerate(BUBBLES):
+            age = (lives * s.t + phase) % 1.0
+            x = XG + (place + 0.07 * np.sin(2.0 * np.pi * 3.0 * age + i)) * half * 0.8
+            y = y0 + 0.02 + age * (y1 - y0 - 0.02)
+            near = np.exp(-((P[:, 0] - x) ** 2 + (P[:, 1] - y) ** 2) / BUBBLE_R ** 2)
+            specks += near * min(age / 0.08, 1.0) * min((1.0 - age) / 0.06, 1.0) * (0.6 + 0.4 * age)
+        specks *= 1.0 - 0.8 * ice
+        shine = glint + 0.9 * around * np.clip(specks, 0.0, 1.0)
+        frame.color[idx] += inside + shine[:, None] * np.array([1.0, 0.9, 0.7])

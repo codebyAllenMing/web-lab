@@ -36,6 +36,24 @@ code had been copied into 0001; its measurements and method are in the git histo
 - Painted-looking cumulus clouds: fill a hand-drawn height envelope with blobs (metaball outline, flat base) and shade the small blobs one by one as spheres; thresholded noise reads as cotton wool. *([0002](experiments/0002-numpy-beach-renderer))*
 - When an AI agent builds something to match a reference image, the brief must say which region of the image it is and what it should look like; "clouds that drift" gets generic clouds. *([0002](experiments/0002-numpy-beach-renderer))*
 
+- To match a reference colour, solve the albedo as target ÷ the light that pixel really gets; using the reference colour as the albedo is right only where the light is 1. *([0002](experiments/0002-numpy-beach-renderer))*
+- When shaded surfaces need an albedo far more saturated than lit ones to match a reference, the light is wrong (missing bounce, sky too blue), not the material; fix the light or the colours break at other hours. *([0002](experiments/0002-numpy-beach-renderer))*
+- A line thinner than a pixel vanishes under point sampling: widen it to one pixel and fade it by the share it covers. A moving edge softened over one pixel's width slides instead of jumping a row. *([0002](experiments/0002-numpy-beach-renderer))*
+- Things a few pixels across that move slowly (a boat on the horizon) crawl and blink with one ray per pixel: paint them with 4x4 samples per pixel and blend by coverage. *([0002](experiments/0002-numpy-beach-renderer))*
+- Time-lapse breaks physical motion: at an hour in 3 s a real moon crosses the view in a second and a tree's shadow races. Place such things by hand on the same clock; for dappled shade use a soft pattern on a low virtual plane that light passes through. *([0002](experiments/0002-numpy-beach-renderer))*
+- Warm lamp light over a blue night grade turns surfaces pink; where a lamp is bright, take the cool fill away (as an adapted eye does), and give materials a share of lamp light so nearby sand can stay cold. *([0002](experiments/0002-numpy-beach-renderer))*
+- When one clock switches between two regimes (`hour < 12`), every quantity the branch selects must be equal on both sides where it switches; and a light's fade-in must reach zero where the light is switched off, or the first frame jumps. *([0002](experiments/0002-numpy-beach-renderer))*
+- A dot-matrix mask composited in sRGB (browser canvas) lets through less light than in linear (0.57 against 0.65 for the same mask): the brightness compensation cannot be shared. *([0002](experiments/0002-numpy-beach-renderer))*
+
+## Audio
+
+- Seamless loop of noise: filter the whole loop in the frequency domain (`rfft`, shape, `irfft`); the result is periodic, so the last sample runs into the first. Give every tone a whole number of cycles in the loop. *([0002](experiments/0002-numpy-beach-renderer))*
+- Sound in step with a picture: drive both from one clock and take the sound's envelopes from the same tables that animate the picture (here: the wash of each wave). *([0002](experiments/0002-numpy-beach-renderer))*
+- A plucked string as a sum of decaying harmonics (modal synthesis) is exactly in tune and one array expression per note; a Karplus-Strong delay line of a whole number of samples is up to 10 cents off in a ukulele's top octave. *([0002](experiments/0002-numpy-beach-renderer))*
+- What sounds "electronic": a lead made of clean exact harmonics, a regular vibrato, a sine falling in pitch for a thump (that is a drum machine's kick). Struck instruments synthesise more convincingly: a marimba bar is partials at 1 : 4 : 10 with the upper two gone in hundredths of a second, plus a few milliseconds of noise for the mallet. *([0002](experiments/0002-numpy-beach-renderer))*
+- Browser: loop sound with a Web Audio `AudioBufferSourceNode` (`loop = true`), not `<audio loop>`, which leaves a gap at the seam of an mp3; let the audio clock drive the frames. *([0002](experiments/0002-numpy-beach-renderer))*
+- An agent cannot hear: it can verify length, seam, pitch and level by numbers, and must say that timbre and taste were not checked. Three arrangements were needed, each corrected by one sentence from the listener. *([0002](experiments/0002-numpy-beach-renderer))*
+
 ## Backend
 
 ## Tooling

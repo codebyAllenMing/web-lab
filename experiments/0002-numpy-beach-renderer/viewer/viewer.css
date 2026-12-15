@@ -15,3 +15,6 @@ label.disabled { color: #5d626d; }
 #ref { flex: none; }
 #stage.toggle.show-ref #frame { display: none; }
 #stage.toggle:not(.show-ref) #ref { display: none; }
+#sound input[type="range"] { width: 110px; vertical-align: middle; }
+#sound span { color: #8b909c; }
+[hidden] { display: none !important; }

@@ -137,7 +137,7 @@ WET_PATH = 0.8                            # share of a path that the wet sand mi
 FOAM_PATH = 0.75                          # and how much of it colours the foam
 FERRY_GLOW = 0.24                         # the ferry's streak: boats.WINDOW * FERRY_TINT * window_level * this
 FERRY_TINT = np.array([1.0, 0.80, 0.60])  # (179, 139, 81) under the hull in night.png
-FERRY_HALF, FERRY_REACH = 1.6, 8.0        # per cent of the width; rows (per cent) in which it fades to 1/e
+FERRY_HALF, FERRY_REACH = 3.6, 8.0        # per cent of the width; rows (per cent) in which it fades to 1/e
 FERRY_DEEP = np.array([1.0, 0.72, 0.80])  # the streak reddens away from the hull: (120, 80, 70)
 SAIL_SMUDGE, SAIL_HALF, SAIL_REACH = 0.3, 1.0, 1.2
 # Troughs: the near side of a swell tilts toward the camera and mirrors the dark high sky. With the

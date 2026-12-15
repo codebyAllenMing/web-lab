@@ -7,7 +7,7 @@
 | # | Experiment | Date | Tags | Status | Summary |
 |---|---|---|---|---|---|
 | 0001 | [point-splat-renderer](experiments/0001-point-splat-renderer) | 2026-12-11 | `typescript` `react` `canvas` `animation` `performance` `web-audio` | in-progress | Reworked into a score-driven scene (tagged per-object points, 11 precomputed light channels relit per frame, a timetable derived from a text score, bloom and grain, a synthesized piano playing the same score); an earlier state with 85,633 points held 60 fps at 6.5-7.8 ms per frame at 256x144 on an M2, the relight costing 0.4-2.8 ms. Not re-measured after later scene changes (100,523 points, 40 s loop). |
-| 0002 | [numpy-beach-renderer](experiments/0002-numpy-beach-renderer) | 2026-12-12 | `python` `numpy` `rendering` `animation` | in-progress |  |
+| 0002 | [numpy-beach-renderer](experiments/0002-numpy-beach-renderer) | 2026-12-12 | `python` `numpy` `rendering` `animation` | done | A fixed camera lets pure NumPy render a lit, animated 3D scene at 320x180 in 0.16 s a frame, and an image built by AI agents matches a reference only when every part is measured on it and every colour compared by number. |
 
 ## Tag vocabulary
 

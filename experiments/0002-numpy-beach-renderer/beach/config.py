@@ -8,6 +8,8 @@ REPO_ROOT = ROOT.parent.parent
 OUT_DIR = ROOT / "out"
 FRAMES_DIR = OUT_DIR / "frames"
 SHOTS_DIR = OUT_DIR / "shots"
+AUDIO_DIR = OUT_DIR / "audio"   # the synthesised ambience (tools/audio.py); generated, not committed
+MUSIC_DIR = ROOT / "audio"      # music files the user puts there; the viewer plays them over the ambience
 REFERENCE_DIR = ROOT / "reference"
 VIEWER_DIR = ROOT / "viewer"
 CERT_FILE = REPO_ROOT / "infra" / "certs" / "localhost.pem"
@@ -86,7 +88,7 @@ WIND_DIR = (0.8, 0.0, -0.6)
 
 # Event windows in scene hours: (start, end). Progress runs 0..1 inside the window.
 SAILBOAT_HOURS = (12.5, 16.5)
-FERRY_HOURS = (17.75, 22.75)
+FERRY_HOURS = (17.75, 33.5)  # in at dusk, at anchor all night, away by 09:30 (hours past 24 = next morning)
 LANTERN_ON = (17.5, 18.3)    # ramps up over this window
 LANTERN_OFF = (5.5, 6.3)     # ramps down over this window
 

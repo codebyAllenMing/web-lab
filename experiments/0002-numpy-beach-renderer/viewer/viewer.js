@@ -21,7 +21,94 @@ const small = document.createElement("canvas");   // the frame at its own size, 
 const smallCtx = small.getContext("2d");
 const mask = document.createElement("canvas");    // the discs, as large as the visible canvas
 
+// Sound: the synthesised ambience (tools/audio.py) and any music in audio/, listed by /tracks.json. Each is
+// decoded once and played by Web Audio in a gapless loop (an <audio loop> leaves a gap at the seam of an mp3).
+// While sound runs, its clock drives the picture, so the two cannot drift apart.
+const sound = { context: null, tracks: [], startedAt: 0, running: false };
+
 function setStatus(text) { $("status").textContent = text; }
+
+async function loadTracks() {
+    let list = [];
+    try {
+        const response = await fetch("/tracks.json", { cache: "no-store" });
+        if (response.ok) list = await response.json();
+    } catch (error) { /* no sound is fine */ }
+    const panel = $("sound");
+    panel.hidden = list.length === 0;
+    for (const item of list) {
+        const label = document.createElement("label");
+        const volume = document.createElement("input");
+        volume.type = "range";
+        volume.min = 0;
+        volume.max = 100;
+        volume.value = item.kind === "music" ? 55 : 80;
+        label.append(`${item.name} `, volume);
+        panel.append(label);
+        const track = { ...item, volume, buffer: null, gain: null, source: null, failed: false };
+        volume.addEventListener("input", () => { if (track.gain) track.gain.gain.value = volume.value / 100; });
+        sound.tracks.push(track);
+    }
+}
+
+// Called from a click or a key press: browsers only let sound start from a user's gesture.
+async function readySound() {
+    if (sound.tracks.length === 0 || $("mute").checked) return false;
+    if (!sound.context) sound.context = new AudioContext();
+    await sound.context.resume();
+    const waiting = sound.tracks.filter((track) => !track.buffer && !track.failed);
+    if (waiting.length) setStatus("loading sound");
+    await Promise.all(waiting.map(async (track) => {
+        try {
+            const data = await (await fetch(track.url)).arrayBuffer();
+            track.buffer = await sound.context.decodeAudioData(data);
+            track.gain = sound.context.createGain();
+            track.gain.connect(sound.context.destination);
+        } catch (error) {
+            track.failed = true;
+            console.log(`cannot play ${track.url}: ${error.message}`);
+        }
+    }));
+    if (waiting.length) setStatus("");
+    return sound.tracks.some((track) => track.buffer);
+}
+
+// Start every track `position` seconds into the loop. Music of another length loops at its own length.
+function startSound(position) {
+    stopSound();
+    const when = sound.context.currentTime + 0.05;
+    for (const track of sound.tracks) {
+        if (!track.buffer) continue;
+        track.source = sound.context.createBufferSource();
+        track.source.buffer = track.buffer;
+        track.source.loop = true;
+        track.source.connect(track.gain);
+        track.gain.gain.value = track.volume.value / 100;
+        track.source.start(when, position % track.buffer.duration);
+    }
+    sound.startedAt = when - position;
+    sound.running = true;
+}
+
+function stopSound() {
+    for (const track of sound.tracks) {
+        if (track.source) track.source.stop();
+        track.source = null;
+    }
+    sound.running = false;
+}
+
+// Seconds into the loop that are being heard right now (what was scheduled, less the way to the speakers).
+function soundPosition() {
+    const latency = sound.context.outputLatency || sound.context.baseLatency || 0;
+    return Math.max(sound.context.currentTime - sound.startedAt - latency, 0);
+}
+
+// The sound can lead the picture only when the frames cover the whole loop evenly.
+function wholeLoop() {
+    const m = state.manifest;
+    return m.frames.length * m.step === m.loopFrames;
+}
 
 async function load() {
     layout();
@@ -121,6 +208,14 @@ function show(index) {
 // Play in real time: a manifest rendered with --step N shows 30 / N frames per second.
 function tick(now) {
     if (!state.playing) return;
+    if (sound.running) {   // the sound's clock leads
+        const m = state.manifest;
+        const loop = m.loopFrames / m.fps;
+        const index = Math.floor((soundPosition() % loop) / loop * m.frames.length) % m.frames.length;
+        if (index !== state.index) show(index);
+        requestAnimationFrame(tick);
+        return;
+    }
     const interval = 1000 * state.manifest.step / state.manifest.fps;
     state.carry += now - state.last;
     state.last = now;
@@ -140,7 +235,18 @@ function setPlaying(playing) {
         state.last = performance.now();
         state.carry = 0;
         requestAnimationFrame(tick);
+        beginSound();
+    } else {
+        stopSound();
     }
+}
+
+// Start the sound where the picture is, if there is any and the frames allow it. The picture plays on its
+// own timer until the sound is decoded, then follows it.
+async function beginSound() {
+    if (!wholeLoop() || !(await readySound()) || !state.playing) return;
+    const m = state.manifest;
+    startSound(m.frames[state.index].index / m.fps);
 }
 
 // "fit": the largest whole scale that fits the window (both images when side by side), so every pixel stays an
@@ -198,6 +304,10 @@ function showReference(on) {
 $("play").addEventListener("click", () => setPlaying(!state.playing));
 $("slider").addEventListener("input", (event) => { setPlaying(false); show(Number(event.target.value)); });
 for (const id of ["scale", "reference", "mode", "dots"]) $(id).addEventListener("change", layout);
+$("mute").addEventListener("change", () => {
+    if ($("mute").checked) stopSound();
+    else if (state.playing) beginSound();
+});
 window.addEventListener("resize", layout);
 $("flip").addEventListener("click", () => showReference(!$("stage").classList.contains("show-ref")));
 
@@ -213,4 +323,5 @@ document.addEventListener("keyup", (event) => {
     if (event.code === "KeyC" && $("stage").classList.contains("toggle")) showReference(false);
 });
 
+loadTracks();
 load();

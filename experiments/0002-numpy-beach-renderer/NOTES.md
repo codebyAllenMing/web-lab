@@ -450,7 +450,121 @@ without a key light. The user asked for it to stay. Now it fades in near the top
   `shadows=False` for small lights (boat lights).
 - `uv run` prints nothing about syncing unless the lockfile changed; all commands are run from this folder.
 
-### Open questions for the object agents and the coordinator
+### After phase 6 (2026-12-15): the ship, and sound
+
+Done by the coordinator in the main session, at the user's request; not reviewed by `lab-checker`.
+
+### The ferry became a cruise ship at anchor
+
+The user could not tell what the ferry was: 13 x 5 pixels, and at 22:00 at the far left. It is now a small
+cruise ship in `boats.py` (the names still say "ferry"): 46 m long and nearer (420 m), so 30 x 10 pixels, with
+a raked bow, three stepped decks with a row of lit windows each, portholes, a funnel, a mast and a string of
+lights from bow to mast to stern. Its course no longer crosses: it comes in from the left edge at 17:45, is
+at anchor at 30 % of the width by 18:30, lies there lit all night (where both `sunset.png` and `night.png`
+have it) and sails out to the right from 05:30, gone by 09:30. The place is eased in loop time, not scene
+time, so it moves evenly on screen through the compressed night. `config.FERRY_HOURS` is (17.75, 33.5) and
+`clock._progress` accepts a window that runs past midnight; `s.events["ferry"]` still exists but the ship's
+place comes from `Boats.ferry(s)`. `shore.FERRY_HALF` (the width of its reflection) went from 1.6 to 3.6.
+`frame(1.0) == frame(0.0)` still holds.
+
+Smoke (the user noticed the ship had none; the references show none either, so it was never asked for): seven
+puffs alive at a time, each living 1/24 of the loop, rising 13 m, spreading and thinning. At anchor it is
+thin and leans downwind, toward the bow; under way it is thicker and trails astern (how far depends on the
+ship's speed on screen, `_ferry_speed`). It is drawn in the ship's own picture, behind the ship, and takes
+the light of the hour like everything else, so it is nearly invisible at night.
+
+### The drink moves (2026-12-15)
+
+The user found the glass too still (only a glint slid along it) and chose four of six ideas. All in
+`table.py`, all loop-safe (`s.phase`, `s.wind`, whole lives per loop):
+
+- **Ice**: five cubes under the surface, each bobbing 8 mm, drifting 4 mm and turning 12 degrees at its own
+  whole number of cycles. The ice used to be noise in the liquid's static albedo; that albedo is now plain
+  liquid and `paint()` turns the lit colour into liquid-with-ice by the ratio of the two albedos.
+- **Bubbles**: nine specks about a pixel across, each rising from the bottom of the bowl to the surface in
+  one of 14 to 23 lives per loop, wavering, hidden behind the ice.
+- **Straw**: two cylinders moved from `static_shapes()` to `moving_shapes()`; it rests on the bottom of the
+  bowl and leans 5 degrees per unit of wind above the mean, with a small swing of its own. A fifth sign of
+  the breeze. (Static part numbers before it are unchanged: only glass came after it.)
+- **Light through the drink on the table**: where the drink is between the sun and the table top, the light
+  that arrives is orange and gathered into moving streaks brighter than the light around (`_caustic`,
+  `THROUGH_*`), instead of a plain 35 % shadow. That only happens with the sun high: the bowl stands 10 cm
+  above the table, so with the sun or the moon low, or by the lantern, the true patch falls beyond the
+  table (0 pixels of the top were behind the drink at 18:30 and at 22:00). `sunset.png` has a glow on the
+  table all the same, so one is painted on the side away from a sun lower than 32 degrees and away from the
+  lit lantern (`_glow`, `GLOW*`). It is a picture of the effect, not the effect.
+- Checked: `frame(1.0) == frame(0.0)`; looked at the glass enlarged at 15:00 (twice, 0.7 s apart), 16:30,
+  17:30, 18:30 and 22:00.
+
+### Sound
+
+- **Ambience is synthesised** (`tools/audio.py`, NumPy and the standard library's `wave`): 60 s, 44.1 kHz,
+  stereo, written to `out/audio/ambience.wav` (generated, git-ignored) in about 2.5 s. Driven by the scene's
+  own clock: the surf's two envelopes (crash, hiss) come from the shore's wave tables (`shore._TAU`,
+  `_FRONT`: where the front reaches the waterline, where it is furthest up the sand), so a wave is heard when
+  it is seen, 12 a loop; wind and palm rustle follow `clock.wind`; crickets follow `State.stars`; one horn
+  blast at 18:12 as the ship slows to anchor.
+- **Seamless by construction**: every noise is filtered on the whole loop in the frequency domain (`rfft`,
+  shape the spectrum, `irfft`), which makes it periodic, and every tone has a whole number of cycles in 60 s.
+  The step across the seam is 0.015 of full scale, the largest step anywhere 0.55.
+- **Levels were set by numbers, not by ear** (the coordinator cannot listen): RMS per quarter second swings
+  between 0.04 and 0.18 with the 5 s rhythm of the surf. Whoever listens should expect to retune the mix
+  constants at the top of `tools/audio.py`.
+- **Music is the user's**: files in `audio/` (served at `/music/`). Their licence decides whether they are
+  committed; nothing is there yet.
+- **Viewer**: `/tracks.json` (built by `tools/serve.py` from what is in `out/audio/` and `audio/`) lists the
+  tracks; each is decoded once and looped by a Web Audio `AudioBufferSourceNode` (gapless; an `<audio loop>`
+  leaves a gap at the seam of an mp3). Sound starts on Play (a user's gesture is required). While it runs the
+  sound's clock drives the picture (`currentTime - startedAt - outputLatency`), as the removed
+  audio-clock-sync experiment recommends; without sound, or when the frames do not cover the whole loop, the
+  picture keeps its own timer. Music of another length loops at its own length.
+- **Heard by the user in a browser (2026-12-15) and accepted as it is**: the sound plays and the mix needed
+  no change. The coordinator could not check it itself: the automation browser showed an error page for the
+  local HTTPS address, so only `node --check` and the server's answers (`/tracks.json`, the WAV, 404 for a
+  `..` path) were verified by machine.
+
+### Music: a synthesised ukulele and marimba (2026-12-15)
+
+The user wanted the mood of a well-known ukulele song from a film. That song is under copyright (playing it
+oneself frees the recording, not the tune and the words), so it is not in the repo and not mixed into
+anything; a copy the user put in `audio/` to hear the mood is git-ignored. Instead `tools/music.py` writes
+`out/audio/music.wav`: an original tune in C that fills exactly one loop, so the last bar runs into the
+first (notes that ring past the end are added round to the beginning).
+
+- **The string is modal synthesis**, the closed form of what a Karplus-Strong delay line computes: up to 24
+  harmonics, weights from the plucking point (a fifth of the way along), slight stiffness, two body
+  resonances (about 520 Hz and 1150 Hz), each harmonic with its own decay, the high ones dying first, and a
+  4 ms thump for the finger. Exactly in tune (a delay line of a whole number of samples is not: up to 10
+  cents off at the top of a ukulele), able to slide and waver in pitch (phase from the running sum of the
+  bent frequency), and one NumPy expression per note. The whole loop takes about 3 s.
+- **Three arrangements, judged by the user's ear** (the coordinator cannot listen):
+  1. 96 bpm, 24 bars, a plain island strum and a tune of "short, short, long" in every bar. The user:
+     "no lightness in it". (The coordinator had already started on the second, in the wrong direction.)
+  2. 80 bpm in 12/8, 20 bars, rolling picked chords and a long-breathed tune with slides, vibrato and a
+     third below. Slower and more lyrical: the opposite of what was asked. Never heard; replaced.
+  3. **Current**: 120 bpm, 30 bars, quavers swung to 0.62; the island strum with a muted "chuck" on beats
+     two and four (the same pluck with its decay 14 times faster and a louder thump), a shaker on every
+     quaver leaning on the off-beats, a tap on the body on beats one and three; the tune is short hopping
+     figures with clipped notes, repeated in thirds from the afternoon on, a higher bridge at sunset, and
+     four quiet picked bars at night with no percussion.
+- **Room**: the loop convolved with 0.28 s of decaying noise in the frequency domain, which is periodic and
+  so keeps the seam clean (step across the seam 0.0009).
+- **"One sound is too electronic"** (the user, after the third arrangement; which one was not said). The two
+  most synthetic were changed: the tap on the body was a sine falling in pitch, which is how a drum machine
+  makes a kick, and is now a short knock of noise ringing at two body pitches (190 and 410 Hz), 40 % quieter;
+  held notes of the tune had a regular 5 Hz vibrato and a slow decay, and now have neither.
+- **The tune moved from the ukulele to a marimba.** After the fix above the user was precise: the tune itself
+  is fine, the lead's sound is too electronic. A sum of exact harmonics, clean, in the octave above middle C
+  is what a synthesiser's plucked patch is. A marimba bar is easier to make convincing: its partials are not
+  harmonics (1 : 3.98 : 9.9), the upper two are gone in a few hundredths of a second, the mallet's knock is a
+  few milliseconds of smoothed noise, and nothing is damped. `--lead steelpan` (fundamental swelling in,
+  octave and twelfth a shade out of tune) and `--lead ukulele` remain to compare. The strum is still the
+  ukulele.
+- Checked by numbers only: 60.0 s, 30 bars, RMS per bar 0.06 (first light), 0.10-0.16 (day and sunset), 0.08
+  (night); the harmony voice lands on chord tones. Whether it sounds light, and like a ukulele, is for the
+  user's ears.
+
+## Open questions for the object agents and the coordinator
 
 - No supersampling yet. The palm notes ask for it on the palm's pixels only (one-pixel leaflets flicker).
   It would be a core change: cast k sub-rays for the pixels inside a shape's screen rectangle.

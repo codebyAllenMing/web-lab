@@ -2,8 +2,8 @@
 title: numpy-beach-renderer
 date: 2026-12-12
 tags: [python, numpy, rendering, animation]
-status: in-progress
-summary:
+status: done
+summary: A fixed camera lets pure NumPy render a lit, animated 3D scene at 320x180 in 0.16 s a frame, and an image built by AI agents matches a reference only when every part is measured on it and every colour compared by number.
 ---
 
 ## Goal
@@ -39,20 +39,45 @@ rendered by `tools.frames`. Its "Dots" box shows the dot-matrix look on the smal
 of 3 and more. `tools.frames --dots` is for making a video, not for the viewer: a whole loop is about
 1.5 GB. Everything rendered goes to `out/` (git-ignored).
 
+Sound: `uv run python -m tools.audio` synthesises one loop of ambience into `out/audio/ambience.wav` (surf in
+step with the waves on screen, wind and palm rustle from the scene's wind, crickets at night, the ship's
+horn), and `uv run python -m tools.music` a tune of exactly one loop (ukulele strum, marimba lead; `--lead
+steelpan` or `ukulele` for another lead) into `out/audio/music.wav`.
+Other music is the user's own choice: put a file (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`) in `audio/` and the
+viewer plays it over the ambience. Sound starts with Play; each track has a volume slider.
+
 ## Conclusion
 
-Not reached yet.
+It works, and the method read off the video holds: with a fixed camera the geometry is ray-cast once into
+per-pixel buffers and only the light is recomputed, so about 4,000 lines of Python and NumPy render a whole
+day of the scene (a lit, shadowed, animated veranda by the sea, 60 s at 30 fps, seamless) in about 0.16 s a
+frame on a laptop, and a second pair of scripts synthesises its sound (surf in step with the waves on screen,
+wind, crickets, a ukulele and marimba tune of exactly one loop). The user judged the picture about nine
+tenths of the way to the three reference images.
+
+What was learned beyond the renderer:
+
+- **Matching a reference is measuring, not describing.** Every part that was accepted first time was laid
+  out from positions measured on the reference and coloured by sampling reference and render at the same
+  points; the one part briefed by description ("clouds that drift") was rejected and redone. An albedo is the
+  target colour divided by the light the pixel really gets, not the target colour.
+- **Wrong colour is often wrong light.** Neon wood in the morning, a pink veranda at night and a sand that
+  glowed by the lantern were all fixed in the lighting (bounce light, a night grade, a lamp adaptation), not
+  in the objects that showed them.
+- **Compressed time breaks physical motion.** With an afternoon hour in 3.3 s, a real moon crosses the view
+  in a second and a real canopy's shadow races across the floor. The moon and the dapple are placed by hand,
+  the ship lies at anchor; each still follows the one clock.
+- **A seamless loop is checked, not assumed.** Whole cycles per loop for everything that moves, and a diff
+  of every neighbouring pair of the 1800 frames, found each of the jumps that were made along the way.
+- **Agents, one object each.** A contract for objects, one file per object and one agent at a time made six
+  phases possible with a review after the first and the fifth. What the coordinator could not perceive
+  (sound) it could only check by numbers, and said so; the user's ear decided.
+
+What is still off against the references is listed phase by phase in `NOTES.md`. Not done: export to mp4,
+the code panel of the piece studied, a last review of phase 6 and of the sound.
 
 ## Status
 
-In progress. Phase 1 (the core and the sky) is done: camera calibrated against `reference/afternoon.png`,
-shapes, G-buffer, clock, lighting with shadows, sky with sun, moon, stars and clouds laid out from the
-references, the `shot` / `frames` / `serve` tools and the web viewer. Phase 2 (the veranda: deck, posts,
-railing, roof, thatch fringe moving in the wind) is done and lines up with the reference at 15:00.
-Phase 3 (the palm, its fronds moving in the wind, the shrubs, dappled shade on the deck) and phase 4 (sand,
-sea, waves washing up the shore; the sea takes its colour from the sky through the day) are done, and so is
-phase 5: the table and the drink, the lantern that swings, comes on at dusk and lights the veranda, a
-sailboat by day and a ferry at night; and phase 6: the golden path under the setting sun, the silver path
-under the moon, the ferry's lights in the water, and the dot-matrix look (`--dots`, and a toggle in the
-viewer, not yet tried in a browser). What is still off against the references is listed phase by phase in
-`NOTES.md`.
+Done (2026-12-15). All six phases, the ship and the sound are built and were accepted by the user in the
+viewer. `out/` (frames, audio) is generated and not committed: `uv run python -m tools.frames --step 2`,
+`tools.audio` and `tools.music` rebuild what the viewer shows and plays.

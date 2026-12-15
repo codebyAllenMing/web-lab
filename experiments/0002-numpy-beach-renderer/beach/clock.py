@@ -167,6 +167,8 @@ def wind(x, y, z, t):
 
 def _progress(hour: float, window: tuple[float, float]):
     a, b = window
+    if hour < a:
+        hour += 24.0  # a window may run past midnight: its end is then given as more than 24
     return (hour - a) / (b - a) if a <= hour <= b else None
 
 

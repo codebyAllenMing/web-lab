@@ -1,16 +1,20 @@
-"""The sailboat that crosses by day and the ferry with lights that crosses from dusk into night. Phase 5.
+"""The sailboat that crosses by day and the cruise ship that lies at anchor through the night. Phase 5.
 
 Both are drawn in `paint()`, not cast as shapes. On screen the sailboat is 6 x 8 pixels and the
-ferry 13 x 5, with window rows one pixel high, and both move a fraction of a pixel per frame: cast
-with one ray per pixel they would crawl and their windows would blink. Each boat is a small picture
-in its own metres (`_sailboat`, `_ferry`: colour and coverage at a point), sampled 4 x 4 times per
-pixel at the boat's exact place and blended by coverage over the sea and the sky. Pixels whose
-surface is nearer than the boat (posts, palm, shrubs, the lantern) are left alone, so the boats pass
-behind them; glass is composited afterwards and so lies over them.
+ship 30 x 10, with window rows about a pixel high, and both move a fraction of a pixel per frame:
+cast with one ray per pixel they would crawl and their windows would blink. Each boat is a small
+picture in its own metres (`_sailboat`, `_ferry`: colour and coverage at a point), sampled 4 x 4
+times per pixel at the boat's exact place and blended by coverage over the sea and the sky. Pixels
+whose surface is nearer than the boat (posts, palm, shrubs, the lantern) are left alone, so the
+boats pass behind them; glass is composited afterwards and so lies over them.
 
-Courses are straight, parallel to the shore, at a steady speed in scene time: the place on screen
-is linear in the event's progress. `Boats.sailboat(s)` / `Boats.ferry(s)` give the hull's place for
-whoever needs it (phase 6: reflections).
+The sailboat's course is straight and steady in scene time. The ship ("ferry" in the names, from the
+script) was first a 13 x 5 pixel ferry crossing right to left from dusk to 22:45; the user could not
+tell what it was, and it could not be where both `sunset.png` and `night.png` have it, at 30 % of the
+width. Now it is a small cruise ship, nearer and so larger: it comes in from the left at dusk, drops
+anchor at 30 %, lies there lit all night and sails out to the right in the morning. Its place is
+eased in loop time, not scene time, so it moves evenly on screen although the night is compressed.
+`Boats.sailboat(s)` / `Boats.ferry(s)` give the hull's place for whoever needs it (the reflections).
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from beach import config, lighting
+from beach import clock, config, lighting
 from beach.camera import FOCAL, x_at
 from beach.noise import smoothstep
 from beach.objects.shore import SEA_LEVEL
@@ -33,10 +37,20 @@ SAMPLES = 4   # per pixel, each way
 # the palm's trunk and leaves by the left edge of the frame: -11.9 % at progress 1.
 SAIL_Z = 600.0
 SAIL_START, SAIL_TRAVEL = 95.3, 107.2
-# Ferry (17:45-22:45): the same way. Hidden behind the right post at the start (it is 4.0 % long: the
-# post is 4.35 %), 78.6 % at 18:36, 11.8 % at 22:00, off the left edge (-2.9 %) at the end.
-FERRY_Z = 900.0
-FERRY_START, FERRY_TRAVEL = 95.3, 98.2
+# The ship: x in per cent of the width against loop time. Off the left edge at 17:45, at anchor by
+# 18:30 (so it is there in the sunset of sunset.png at 18:36), swinging a little at anchor until
+# 05:30, off the right edge by 09:30. It is 46 m long, 9.5 % of the width at this distance.
+FERRY_Z = 420.0
+FERRY_IN, FERRY_ANCHOR, FERRY_SWING, FERRY_OUT = -6.0, 30.0, 0.8, 106.0
+_T_IN, _T_ANCHOR = clock.t_at_hour(17.75), clock.t_at_hour(18.5)
+_T_UP, _T_OUT = clock.t_at_hour(5.5), clock.t_at_hour(9.5) + 1.0   # loop time counted on from _T_IN
+# Smoke from the funnel: puffs that rise, spread and thin out. Each lives 1 / SMOKE_PUFFS of a loop (2.5 s)
+# and there are SMOKE_ALIVE of them at a time. At anchor it is thin and leans downwind (to the right,
+# toward the bow); under way it is thicker and trails astern.
+SMOKE_PUFFS, SMOKE_ALIVE = 24, 7
+SMOKE = np.array([0.50, 0.50, 0.54])
+SMOKE_RISE, SMOKE_DRIFT, SMOKE_TRAIL = 13.0, 7.0, 15.0   # metres over a puff's life
+_FULL_SPEED = 150.0                                      # per cent of the width per loop: smoke trails fully
 
 # --- Colours (linear albedo) ---------------------------------------------------------------------------------
 SAIL = np.array([0.97, 0.97, 0.97])
@@ -94,26 +108,81 @@ def window_level(s: State) -> float:
     return WINDOW_DAY + (WINDOW_NIGHT - WINDOW_DAY) * float(smoothstep(8.0, -6.0, s.sun_elevation))
 
 
+def _ferry_x(loop_t: float) -> Optional[float]:
+    """The ship's place in per cent of the width at loop position loop_t, or None when it is not out."""
+    t = loop_t if loop_t >= _T_IN else loop_t + 1.0
+    if t >= _T_OUT:
+        return None
+    if t < _T_ANCHOR:    # coming in, slowing down to a stop
+        k = (t - _T_IN) / (_T_ANCHOR - _T_IN)
+        return FERRY_IN + (FERRY_ANCHOR - FERRY_IN) * (1.0 - (1.0 - k) ** 2)
+    if t < _T_UP:        # at anchor, swinging slowly round
+        return FERRY_ANCHOR + FERRY_SWING * (t - _T_ANCHOR) / (_T_UP - _T_ANCHOR)
+    return FERRY_ANCHOR + FERRY_SWING + (FERRY_OUT - FERRY_ANCHOR - FERRY_SWING) * (   # away, gathering speed
+        (t - _T_UP) / (_T_OUT - _T_UP)) ** 2
+
+
+def _ferry_speed(loop_t: float) -> float:
+    """Per cent of the width per loop, positive to the right; 0 when it is not out."""
+    a, b = _ferry_x(loop_t), _ferry_x((loop_t + 1e-4) % 1.0)
+    return 0.0 if a is None or b is None else (b - a) / 1e-4
+
+
+def _near(u, v, a, b, width: float) -> np.ndarray:
+    """Points within `width` of the segment a-b."""
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    k = np.clip(((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0.0, 1.0)
+    return np.hypot(u - ax - k * (bx - ax), v - ay - k * (by - ay)) < width
+
+
 def _ferry(u: np.ndarray, v: np.ndarray, s: State) -> tuple[np.ndarray, np.ndarray]:
-    """A passenger ferry 41.6 m long and 15 m high: hull, two decks of windows, bridge, funnel."""
-    hull = (v >= 0.0) & (v < 3.8) & (u > -20.8) & (u < 20.8 - 2.0 * (1.0 - v / 3.8))
-    deck1 = (v >= 3.8) & (v < 7.6) & (u > -18.5) & (u < 17.5)
-    deck2 = (v >= 7.6) & (v < 11.0) & (u > -14.0) & (u < 12.0)
-    bridge = (v >= 11.0) & (v < 13.4) & (u > 3.0) & (u < 9.5)
-    funnel = (v >= 11.0) & (v < 15.0) & (u > -8.0) & (u < -4.2)
-    pane = (u / 2.4 - np.floor(u / 2.4)) < 0.72
-    windows = pane & ((deck1 & (v > 4.8) & (v < 6.8) & (np.abs(u + 0.5) < 17.0))
-                      | (deck2 & (v > 8.4) & (v < 10.2) & (np.abs(u + 1.0) < 12.0))
-                      | (bridge & (v > 11.6) & (v < 12.8)))
-    lamps = (v >= 11.0) & (v < 11.7) & ((u / 5.0 - np.floor(u / 5.0)) < 0.2) & (np.abs(u + 1.0) < 13.0)
+    """A small cruise ship, 46 m long and 16 m high. u: metres toward the bow, v: above the waterline.
+
+    A raked bow, three decks each shorter than the one below and stepped back at the stern, a row of
+    lit windows on each, the bridge forward, a raked funnel aft, a mast, and a string of lights from
+    the bow over the mast to the stern.
+    """
+    hull = (v >= 0.0) & (v < 3.8) & (u > -23.0 + 0.4 * (3.8 - v)) & (u < 19.0 + 4.0 * v / 3.8)
+    deck1 = (v >= 3.8) & (v < 6.3) & (u > -20.5) & (u < 16.5)
+    deck2 = (v >= 6.3) & (v < 8.7) & (u > -17.5) & (u < 13.5)
+    deck3 = (v >= 8.7) & (v < 10.9) & (u > -13.5) & (u < 10.5)
+    bridge = (v >= 10.9) & (v < 12.6) & (u > 4.0) & (u < 10.0)
+    funnel = (v >= 10.9) & (v < 15.2) & (u > -9.6 - 0.25 * (v - 10.9)) & (u < -4.8 - 0.25 * (v - 10.9))
+    band = funnel & (v > 13.2) & (v < 14.2)
+    mast = (np.abs(u - 7.0) < 0.22) & (v >= 12.6) & (v < 16.0)
+    pane = (u / 1.9 - np.floor(u / 1.9)) < 0.68
+    windows = pane & ((deck1 & (v > 4.4) & (v < 5.7)) | (deck2 & (v > 6.9) & (v < 8.1))
+                      | (deck3 & (v > 9.2) & (v < 10.3)) | (bridge & (v > 11.3) & (v < 12.2)))
+    ports = hull & (v > 2.1) & (v < 2.8) & ((u / 2.6 - np.floor(u / 2.6)) < 0.3) & (np.abs(u) < 19.0)
+    string = ((_near(u, v, (22.5, 4.2), (7.0, 16.0), 0.34) | _near(u, v, (7.0, 16.0), (-22.0, 4.4), 0.34))
+              & ((u / 2.4 - np.floor(u / 2.4)) < 0.42))
     level = window_level(s)
-    white = _lit(FERRY_WHITE, s, HULL_THROUGH) + FERRY_WHITE * WINDOW * (SPILL * level)
+    spill = WINDOW * (SPILL * level)
+    white = _lit(FERRY_WHITE, s, 0.3) + FERRY_WHITE * spill   # darker than the sky behind it at sunset
     color = np.zeros(u.shape + (3,))
-    color[hull | deck1 | deck2 | bridge] = white
-    color[hull & (v < 0.9)] = white * np.array([0.35, 0.4, 0.55])   # the boot stripe
-    color[funnel] = _lit(FERRY_FUNNEL, s) + FERRY_FUNNEL * WINDOW * (SPILL * level)
-    color[windows | lamps] = WINDOW * level
-    return color, (hull | deck1 | deck2 | bridge | funnel | lamps).astype(float)
+    color[hull | deck1 | deck2 | deck3 | bridge] = white
+    color[hull & (v < 1.0)] = white * np.array([0.22, 0.30, 0.55])   # the dark blue boot stripe
+    color[funnel] = _lit(FERRY_FUNNEL, s) + FERRY_FUNNEL * spill
+    color[band] = white
+    color[mast] = white * 0.8
+    color[windows | ports] = WINDOW * level
+    color[string] = WINDOW * (0.25 + 0.75 * level / WINDOW_NIGHT) * 1.4   # the string is lit by day too, faintly
+    cover = (hull | deck1 | deck2 | deck3 | bridge | funnel | mast | string).astype(float)
+    # Smoke, behind the ship: where the ship is, the ship shows.
+    speed = float(np.clip(abs(_ferry_speed(s.t)) / _FULL_SPEED, 0.0, 1.0))
+    lean = SMOKE_DRIFT * (1.0 - speed) - SMOKE_TRAIL * speed          # metres toward the bow over a life
+    clear = np.ones(u.shape)
+    for i in range(SMOKE_ALIVE):
+        age = (SMOKE_PUFFS * s.t + i / SMOKE_ALIVE) % 1.0
+        radius = 1.1 + 4.2 * age
+        du = u - (-8.3 + lean * age ** 0.8 + 1.2 * np.sin(6.0 * age + i))
+        dv = v - (15.6 + SMOKE_RISE * age ** 0.7)
+        blob = np.exp(-2.0 * (du * du + dv * dv) / (radius * radius))
+        thick = (0.30 + 0.45 * speed) * min(age / 0.08, 1.0) * (1.0 - age) ** 1.3
+        clear = clear * (1.0 - thick * blob)
+    smoke = (1.0 - clear) * (cover == 0.0)
+    color[cover == 0.0] = _lit(SMOKE, s)
+    return color, cover + smoke
 
 
 def _stamp(frame: Frame, s: State, picture: Callable, centre: np.ndarray, half_length: float, height: float,
@@ -162,12 +231,12 @@ class Boats(BaseObject):
 
     @staticmethod
     def ferry(s: State) -> Optional[np.ndarray]:
-        """World position of the ferry (midships at the waterline), or None when it is not out."""
-        p = s.events.get("ferry")
-        if p is None:
+        """World position of the ship (midships at the waterline), or None when it is not out."""
+        x = _ferry_x(s.t)
+        if x is None:
             return None
-        bob = 0.12 * np.sin(s.phase(9))
-        return np.array([x_at(FERRY_START - FERRY_TRAVEL * p, FERRY_Z), SEA_LEVEL + bob, FERRY_Z])
+        bob = 0.10 * np.sin(s.phase(9))
+        return np.array([x_at(x, FERRY_Z), SEA_LEVEL + bob, FERRY_Z])
 
     def paint(self, s: State, frame: Frame) -> None:
         at = self.sailboat(s)
@@ -177,4 +246,4 @@ class Boats(BaseObject):
         at = self.ferry(s)
         if at is not None:
             pitch = np.radians(0.5 * np.sin(s.phase(11)))
-            _stamp(frame, s, _ferry, at, 21.0, 15.5, -1.0, pitch)
+            _stamp(frame, s, _ferry, at, 32.0, 36.0, 1.0, pitch)   # room for the smoke
