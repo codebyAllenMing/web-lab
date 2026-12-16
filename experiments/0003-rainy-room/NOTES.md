@@ -137,9 +137,25 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
 - Rain on the glass is one function of the place on the glass (`outside.drops`): seen directly and as shadows on
   the wall. The shadows use the middle of the lamp, not its width, which would blur them away.
 - Everything that moves makes a whole number of periods in the loop; noise tables are read modulo that period.
-- The private pictures are `private/glass.png` and `private/wall.png`, read by `room/extras.py`.
+- The private pictures are `private/glass.png`, `wall.png`, `frame.png` and `card.png`, read by `room/extras.py`; each may be
+  missing. The frame and the card on the desk are part of the room; without
+  their pictures they show a plain evening sky and blank paper. The frame is about
+  14x18 pixels: a face reads by its large shapes (hair, scarf), handwriting on it does not.
 - Sound (`tools/audio.py`): noise shaped on the whole loop, so it has no seam; tyre hiss, spray and engine follow
   each car's distance and speed. Checked by numbers only; the user's ear decides.
+
+## Second version, blockout (2026-12-17)
+
+The user decided to redo the room inside this experiment: new camera, new layout, all objects new. Until the camera
+is accepted the first version stays untouched in `room/`; the new one is `tools/blockout.py`, which uses only its
+tools (shapes, camera, tone map).
+
+- 9:16 (270x480). Window opposite the camera, upstairs, a rainy dusk over a city. Desk on the left, bed under the
+  window, sofa on the right, round table in the middle, and the top of a second desk as foreground.
+- Camera (1.80, 1.52, 0.10), yaw -4, 62 degrees wide, eye level at 42 %. The foreground desk ends 1.2 m away.
+- The cars drive 3 m below the floor and 8.5 m out, across the view: their light comes up through the window and
+  falls on the ceiling, which takes the top 30 % of the picture; from far to one side also on a side wall.
+- A toy on the window sill throws a large shadow on the ceiling, ears toward the window, so upside down for us.
 
 ## Not decided
 
