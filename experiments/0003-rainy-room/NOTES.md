@@ -64,8 +64,8 @@ file. The renderer must run without that folder and simply leave them out.
 
 ## For the session that builds it
 
-- Step 1 of "Order of work" (the blockout) is done and accepted, see "Blockout" below. Next is step 2, which is
-  the user's: a reference image made from `car_-3.5.png`.
+- Steps 1 and 2 of "Order of work" are done (blockout; `reference/car.png`). Step 3: the furnished still is built,
+  see "Furnished room" below. Next: animation, then viewer.
 - Experiment 0002 has a working ray caster, G-buffer, shot tool and viewer. No imports between experiments, but
   its files may be copied in and trimmed; say here which ones. Read its code and the "Rendering" part of
   `KNOWLEDGE.md`, not its 1,800 lines of notes.
@@ -96,7 +96,31 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
   from this render.
 - The open sketchbook and the pencils lie on the round rug in the foreground (the user's decision): on the desk,
   2.5 to 3 m away, a pixel is about 1 cm and the drawing would have been 25 pixels wide; here it is about 65.
-  Cake and cup stay on the desk as stand-ins. Not in yet: desk lamp, slippers, toy rabbit, curtain.
+  Cake and cup stay on the desk.
+
+## Furnished room (2026-12-16)
+
+- The reference kept the blockout's layout to within a few pixels, so positions were read off it by sending rays
+  through its pixels onto a plane of the room (desk top, floor, wall). This is what "scene first" bought.
+- `room/shapes.py`: every shape is a box in a frame of its own, with a box, disc, ellipsoid or distance function
+  (Sdf) inside. Soft things (rabbit, quilt, cushions, cardigan, slippers, mug) are Sdf. Shapes come in groups with a
+  common bounding box, and rays run in chunks on threads (NumPy releases the GIL): the furnished room traces
+  in 27 s at 3x3 rays, the blockout took 76 s (part of the gain is fewer rays per point: 8 for occlusion, not 24).
+- `room/light.py`: the light that does not move is traced once and cached in `out/cache/` under a hash of the
+  geometry files **only**. Tracing code in `light.py` is not in the hash: after changing it, delete `out/cache/`.
+  Colours live in `palette.py` and `Look`; changing them costs under a second. A frame with a car: about 0.3 s.
+- Lamps: desk lamp in a cone; the lit desk top as a wide lamp of its own; the window; the candle (kept apart, to
+  flicker); an invisible fill in the middle of the room without shadows, for faces turned to the camera.
+- The car's lamp is now one wide lamp: each of a pixel's 9 rays looks at its own spot of it, the same in every
+  pixel. Random spots gave a ragged edge.
+- Mirror light so far: the window and the desk lamp on floor and desk top, as a soft gloss.
+- The street behind the glass, the curtain and the steam are painted in image coordinates (`room/outside.py`);
+  they already take the loop position t.
+- A sheet's slanted edge must be continuous: a step in an Sdf's outline shows as a black hole.
+- Against the reference (`--compare`): most places within about 30 % in linear light. Still darker than it: the
+  chair seat (a third of it), the cream pillow (half), the middle of the floor (0.6). The far wall is a little too bright.
+- Not in yet: the private details (see "Private data"), the waving shadow, the cars seen through the window (the
+  ones painted there stand still and are lit even when the room is quiet).
 
 ## Not decided
 

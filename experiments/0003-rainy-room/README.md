@@ -20,7 +20,8 @@ From this folder (Python 3.13 through `uv`; dependencies: numpy, pillow):
 uv sync                                  # once
 uv run python -m tools.shot              # the quiet room and the room with a car -> out/shots/
 uv run python -m tools.shot --car=-3.5,-2 # cars at these places on the street (z in metres)
-uv run python -m tools.shot --occlusion  # also the corner occlusion on its own
+uv run python -m tools.shot --samples 1  # quick and jagged
+uv run python -m tools.shot --compare    # next to reference/car.png, with colours at fixed places
 ```
 
 ## Conclusion
@@ -29,5 +30,5 @@ Not reached yet.
 
 ## Status
 
-In progress: the blockout (plain boxes, occlusion, one car's headlights) renders stills. The camera is
-accepted; next is a reference image made from that render. No detail and no animation yet.
+In progress: the furnished room renders as a still, close to the reference image. Next: the animation (rain, steam,
+candle, three cars), then the viewer.
