@@ -12,10 +12,12 @@ LAMP_AXIS = np.array([0.56, -0.80, -0.12]) / np.linalg.norm([0.56, -0.80, -0.12]
 FLAME = np.array([0.395, 0.925, 2.12])
 MUG = (0.395, 1.855)
 CAKE = (0.395, 2.12)
+FRAME = np.array([0.105, 0.130, 0.008])      # half sizes of the picture frame
+CARD = np.array([0.088, 0.120, 0.003])       # and of the card beside it
 
 
 def groups() -> list:
-    return [_desk(), _chair(), _lamp(), _mug(), _cake()]
+    return [_desk(), _chair(), _lamp(), _mug(), _cake(), _frame(), _card()]
 
 
 def _desk() -> list:
@@ -74,6 +76,18 @@ def _lamp() -> list:
         Sdf("lampshade", shade, BULB - LAMP_AXIS * 0.045, (0.08, 0.08, 0.062), own, slow=0.7),
         Ellipsoid("bulb", BULB - LAMP_AXIS * 0.012, (0.064, 0.064, 0.012), own),
     ]
+
+
+def _frame() -> list:
+    """A small picture frame at the back of the desk, leaning back a little and turned to the room."""
+    own = facing((0.80, 0.16, -0.58), (0.0, 1.0, 0.0))
+    return [Sdf("picture", lambda q: slab(q, (0, 0, 0), FRAME, 0.004), (0.175, TOP + 0.130, 2.56), FRAME + 0.001, own)]
+
+
+def _card() -> list:
+    """A stiff paper card standing beside the frame."""
+    own = facing((0.80, 0.22, -0.50), (0.0, 1.0, 0.0))
+    return [Sdf("card", lambda q: slab(q, (0, 0, 0), CARD, 0.002), (0.225, TOP + 0.120, 2.835), CARD + 0.001, own)]
 
 
 def _mug() -> list:

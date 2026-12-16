@@ -1,6 +1,6 @@
-"""Two optional pictures from private/ (git-ignored): one on the window glass, one on the left wall.
+"""Optional pictures from private/ (git-ignored): on the window glass, on the left wall, in the frame and on the card on the desk.
 
-glass.png is a grey mask; wall.png is a picture with transparency. Without them the room is complete.
+glass.png is a grey mask; wall.png is a picture with transparency; frame.png and card.png are plain pictures. Without them the room is complete.
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ from PIL import Image
 
 PRIVATE = Path(__file__).resolve().parent.parent / "private"
 # Where they go: (z from, z to), (y from, y to), metres.
-GLASS = (2.545, 3.045), (1.375, 1.725)
-WALL = (3.235, 3.695), (1.42, 1.94)
+GLASS = (2.635, 3.045), (1.380, 1.667)
+WALL = (3.20, 3.775), (1.36, 2.12)
 
 
 def _load(name: str, mode: str) -> np.ndarray | None:
@@ -22,6 +22,7 @@ def _load(name: str, mode: str) -> np.ndarray | None:
 
 
 _glass, _wall = _load("glass.png", "L"), _load("wall.png", "RGBA")
+_pictures = {name: _load(f"{name}.png", "RGB") for name in ("frame", "card")}
 
 
 def _sample(picture, place, y, z) -> tuple[np.ndarray, np.ndarray]:
@@ -39,6 +40,15 @@ def on_glass(y, z) -> np.ndarray:
         sel, got = _sample(_glass, GLASS, y, z)
         out[sel] = got
     return out
+
+
+def picture(name: str, x, y) -> np.ndarray | None:
+    """Linear colours of a picture ("frame" or "card"); x to the right and y up, -1..1. None if there is none."""
+    image = _pictures[name]
+    if image is None:
+        return None
+    h, w = image.shape[:2]
+    return image[np.clip((1 - y) / 2 * h, 0, h - 1).astype(int), np.clip((x + 1) / 2 * w, 0, w - 1).astype(int)] ** 2.2
 
 
 def on_wall(P, albedo) -> None:

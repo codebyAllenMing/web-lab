@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import numpy as np
 
+from room import extras
 from room.noise import cell, smoothstep, value
-from room.objects import bed
+from room.objects import bed, desk
 from room.shapes import rgb
 
 
@@ -120,6 +121,23 @@ def _page(q, P, shape):
     return _mix(c, rgb("#574c48"), np.clip(0.60 * ink + rough + crease, 0, 0.8))
 
 
+def _picture(q, P, shape):
+    """The frame on the desk: wood, and inside it the optional picture, or else a plain evening sky."""
+    x, y = -q[:, 0] / (desk.FRAME[0] - 0.013), q[:, 1] / (desk.FRAME[1] - 0.013)
+    inside = (np.abs(x) < 1) & (np.abs(y) < 1) & (q[:, 2] > desk.FRAME[2] - 0.003)
+    shown = extras.picture("frame", x, y)
+    if shown is None:
+        shown = _mix(rgb("#c99a92"), rgb("#5d7391"), np.clip(0.5 + 0.5 * y, 0, 1))
+    return np.where(inside[:, None], shown, rgb("#d9b98c"))
+
+
+def _card(q, P, shape):
+    """Cream paper with the optional picture, or else blank."""
+    shown = extras.picture("card", -q[:, 0] / desk.CARD[0], q[:, 1] / desk.CARD[1])
+    paper = np.broadcast_to(rgb("#f6ead6"), P.shape)
+    return paper if shown is None else np.where((q[:, 2] > 0)[:, None], shown, paper)
+
+
 def _pencil(color):
     def f(q, P, shape):
         c = np.where((q[:, 0] < -0.066)[:, None], rgb("#e0bd8c"), rgb(color))
@@ -151,7 +169,7 @@ MATERIALS = {
     "leaf 0": _plain("#5d8548"), "leaf 1": _plain("#7da35a"), "leaf 2": _plain("#4a7040"),
     "sheet": _plain("#ecdfd2"), "sheet fold": _plain("#ecd9cf"), "quilt": _quilt,
     "pillow": _plain("#fff0da"), "gingham": _gingham, "pink pillow": _plain("#c98585", 0.06), "rabbit": _rabbit,
-    "rug": _rug, "cover": _plain("#a98a66"), "page": _page, "spiral": _plain("#4a4340"),
+    "rug": _rug, "cover": _plain("#a98a66"), "page": _page, "picture": _picture, "card": _card, "spiral": _plain("#4a4340"),
     "slipper": _plain("#f7e3c6", 0.14, 0.008),
     "pencil red": _pencil("#c8413c"), "pencil yellow": _pencil("#e0b021"), "pencil blue": _pencil("#2b69b5"),
     "pencil green": _pencil("#2f7a5c"),

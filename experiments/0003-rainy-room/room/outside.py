@@ -103,7 +103,7 @@ def view(camera: Camera, idx: np.ndarray, t: float, cars: list[traffic.Seen]) ->
     low = 1 - np.mod(y - y0 - 0.045, pane) / pane                 # 1 at the bottom of each pane
     mist = 0.35 + 0.45 * low ** 2 + 0.25 * value(z * 9, y * 9)
     written = extras.on_glass(y, z)
-    c = c + (water + 0.010 * mist + 0.030 * written)[:, None] * np.array([0.55, 0.85, 1.25])
+    c = c + (water + 0.010 * mist + 0.008 * written)[:, None] * np.array([0.55, 0.85, 1.25])
     # Wet, misted glass scatters light mostly onward: it glows for a car that comes toward us, hardly for one that leaves.
     G = np.stack([np.full(len(y), shell.GLASS_X), y, z], axis=1)
     onward = camera.dirs[idx]
@@ -114,7 +114,7 @@ def view(camera: Camera, idx: np.ndarray, t: float, cars: list[traffic.Seen]) ->
         toward = -np.einsum("ij,ij->i", d, onward)
         light = beam(car, d) * d[:, 0] * 34 / dist ** 2 * (0.06 + 0.94 * smoothstep(0.55, 1.0, toward))
         c = c + (light * (0.30 * mist + 1.2 * water))[:, None] * WARM
-        c = c + (light * smoothstep(0.55, 0.9, toward) * 2.0 * written)[:, None] * np.array([1.0, 0.82, 0.62])
+        c = c + (light * smoothstep(0.55, 0.9, toward) * 0.36 * written)[:, None] * np.array([1.0, 0.82, 0.62])
     return c
 
 
