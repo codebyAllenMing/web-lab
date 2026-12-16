@@ -26,6 +26,7 @@ class Camera:
         self.right = np.array([np.cos(yaw), 0.0, -np.sin(yaw)])
         self.up = np.array([0.0, 1.0, 0.0])
         half = np.tan(np.radians(hfov_deg) / 2)
+        self.half, self.horizon = half, horizon
         xs = ((np.arange(width) + 0.5) / width * 2 - 1) * half
         ys = (horizon - (np.arange(height) + 0.5) / height) * 2 * half * height / width
         gx, gy = np.meshgrid(xs, ys)
@@ -34,3 +35,10 @@ class Camera:
         self.dirs = d / length[:, None]
         # Solid angle of each pixel: turns a sum over pixels into a surface area (light.bounce).
         self.solid_angle = (2 * half / width) ** 2 / length ** 3
+
+    def project(self, point) -> tuple[float, float]:
+        """Where a point of the world appears, as shares of the picture's width and height."""
+        d = np.asarray(point, float) - self.eye
+        ahead = d @ self.forward
+        return ((d @ self.right / ahead / self.half + 1) / 2,
+                self.horizon - d[1] / ahead * self.width / (2 * self.half * self.height))

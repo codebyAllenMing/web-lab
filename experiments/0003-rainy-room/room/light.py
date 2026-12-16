@@ -14,10 +14,10 @@ from pathlib import Path
 
 import numpy as np
 
-from room import outside, palette
+from room import extras, outside, palette, traffic
 from room.camera import Camera
 from room.noise import smoothstep
-from room.objects import desk, shell
+from room.objects import bed, desk, shell
 from room.scene import build
 from room.shapes import _POOL
 
@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parent
 CACHE = ROOT.parent / "out" / "cache"
 BIAS = 2e-3
 AO_RAYS, AO_REACH = 8, 0.5                        # per ray of the camera; there are 9 of those in a pixel
-CAR_X, CAR_Y = -5.2, 0.80                         # the street: 5.2 m out; the lamps are lower than the window sill
 DESK_GLOW = np.array([0.42, 0.80, 1.98])          # the lit desktop, as a lamp that lights the room around it
 
 
@@ -197,6 +196,7 @@ class Renderer:
             else:
                 self.albedo[sel] = palette.albedo(shape, t.P[sel].astype(float))
             gloss[sel] = palette.GLOSS.get(shape.material, 0.0)
+        extras.on_wall(t.P, self.albedo)
         k = self.look
         # More of the room's stray light falls on what faces up than on the ceiling.
         up = 1.75 + 0.75 * t.N[:, 1]
@@ -204,7 +204,10 @@ class Renderer:
                  + k.glow * t.glow[:, None] + k.fill * self._fill()[:, None])
         self.still = (self.albedo * light + self.emission
                       + gloss[:, None] * (t.gloss_sky[:, None] * _v(0.10, 0.22, 0.50) + t.gloss_lamp[:, None] * _v(3.2, 1.7, 0.7)))
-        self.flicker = self.albedo * k.candle * t.candle[:, None]
+        flame = [i for i, shape in enumerate(t.scene.shapes) if shape.material == "flame"]
+        self.flicker = self.albedo * k.candle * t.candle[:, None] + self.emission * np.isin(which, flame)[:, None]
+        self.still -= self.emission * np.isin(which, flame)[:, None]
+        self.without_rabbit = build(rabbit=False)
         # Each ray of a pixel looks at its own spot of the car's lamp, the same ones in every pixel: no grain.
         n = samples
         sx, sy = t.seen % camera.width % n, t.seen // camera.width % n
@@ -220,12 +223,30 @@ class Renderer:
         cos = np.einsum("ij,ij->i", t.N, to) / np.sqrt(r2)
         return np.maximum(0.2 + 0.8 * cos, 0.0) / (r2 + 0.9) * t.open * (t.N[:, 1] > -0.9)
 
-    def headlights(self, car_z: float) -> np.ndarray:
-        """Light of a car at car_z on the street, through the window. One ray each, to a spot on a lamp of some
-        width: averaged over a pixel this gives the shadows a soft edge."""
-        share, _, dist = self.traced._reach(np.array([CAR_X, CAR_Y, car_z], np.float32) + self.jitter)
-        share = np.where(self.traced.P[:, 0] < 0, 0.2 * share, share)     # the wet glass dims the frame's own edges
-        return self.look.headlight * (share / dist ** 2)[:, None]
+    def headlights(self, car: traffic.Seen, t: float) -> np.ndarray:
+        """Light of a car through the window. One ray each, to a spot on a lamp of some width: averaged over a pixel
+        this gives the shadows a soft edge."""
+        T = self.traced
+        out = np.zeros(len(T.P))
+        middle = np.array([traffic.STREET_X, car.height, car.z], np.float32)
+        y, z, opening = outside.through_glass(T.P, middle)
+        sel = np.flatnonzero(opening | (T.P[:, 0] < 0))       # the rest has a wall in between
+        start = T.P[sel] + T.N[sel] * np.float32(BIAS)
+        d = middle + self.jitter[sel] - start
+        dist = np.linalg.norm(d, axis=1)
+        d /= dist[:, None]
+        share = np.maximum(np.einsum("ij,ij->i", T.N[sel], d), 0.0) * outside.beam(car, -d)
+        wall = (T.P[sel, 2] > shell.D - 0.005) & (car.height > 1.0)        # only the van's light reaches the rabbit
+        for scene, part in ((T.scene, ~wall), (self.without_rabbit, wall)):
+            go = np.flatnonzero((share > 1e-4) & part)
+            share[go[scene.blocked(start[go], d[go], dist[go])]] = 0.0
+        go = np.flatnonzero((share > 0) & wall)
+        k = ((bed.PUPPET[2] - start[go, 2]) / d[go, 2])[:, None]
+        at = start[go] + d[go] * k
+        share[go[bed.puppet(at[:, 0], at[:, 1], car.raised, car.swing)]] = 0.0
+        share *= 1 - 0.5 * outside.drops(y[sel], z[sel], t, 0.024)
+        out[sel] = np.where(T.P[sel, 0] < 0, 0.2 * share, share) / dist ** 2  # the wet glass dims the frame's own edges
+        return self.look.headlight * out[:, None]
 
     def bounce(self, direct: np.ndarray) -> np.ndarray:
         """One invisible lamp at the middle of the lit patch, with the patch's mean facing and colour."""
@@ -245,18 +266,39 @@ class Renderer:
         leaving = 0.25 + 0.75 * np.maximum(-d @ normal, 0.0)   # the patch is wide: some light goes sideways
         return flux.sum(axis=0) * (self.look.bounce * cos * leaving / (np.pi * (r2 + 0.9)) * t.open)[:, None]
 
-    def render(self, car_z: float | None, t: float = 0.0) -> np.ndarray:
-        """Linear colours (n, 3) at loop position t (0..1). car_z = None: no car."""
-        shown = self.still + self.flicker
-        if car_z is not None:
-            direct = self.headlights(car_z)
-            shown = shown + self.albedo * (direct + self.bounce(direct))
+    def behind(self, car: traffic.Seen) -> np.ndarray:
+        """A car that comes toward us lights the wall behind the camera. No pixel shows that patch, so its bounce is
+        worked out from the window: all the light that enters, sent back from where the beam ends."""
+        T = self.traced
+        if car.side > 0:
+            return np.zeros(T.P.shape)
+        lamp, pane = np.array([traffic.STREET_X, car.height, car.z]), np.array([shell.GLASS_X, 1.55, 2.5])
+        d = pane - lamp
+        dist = np.linalg.norm(d)
+        d /= dist
+        light = outside.beam(car, d[None])[0] * d[0] / dist ** 2 * 1.1
+        to_near = -pane[2] / min(d[2], -1e-3)
+        to_side = (shell.W - pane[0]) / d[0]
+        end = pane + d * min(to_near, to_side)
+        to = end * 0.9 + np.array([1.5, 1.4, 1.5]) * 0.1 - T.P
+        r2 = np.einsum("ij,ij->i", to, to)
+        cos = np.maximum(np.einsum("ij,ij->i", T.N, to) / np.sqrt(r2), 0.0)
+        return self.look.headlight * np.array([0.67, 0.56, 0.49]) * (light * self.look.bounce * cos / (np.pi * (r2 + 0.9)) * T.open)[:, None]
+
+    def render(self, t: float = 0.0, cars: list[traffic.Seen] | None = None) -> np.ndarray:
+        """Linear colours (n, 3) at loop position t (0..1). cars: instead of those of the script."""
+        cars = traffic.at(t * traffic.SECONDS) if cars is None else cars
+        flame = outside.flame(t)
+        shown = self.still + self.flicker * flame
+        for car in cars:
+            direct = self.headlights(car, t)
+            shown = shown + self.albedo * (direct + self.bounce(direct) + self.behind(car))
         color = np.zeros((self.camera.n, 3))
         color[self.traced.seen] = shown
         out = np.flatnonzero(self.traced.index < 0)
-        color[out] = outside.view(self.camera, out, t)
-        outside.curtain(self.camera, self.traced.depth, color)
+        color[out] = outside.view(self.camera, out, t, cars)
+        outside.curtain(self.camera, self.traced.depth, color, t, cars)
         outside.steam(self.camera, self.traced.depth, color, t)
-        outside.halo(self.camera, color, desk.FLAME, 0.030, 0.55)
+        outside.halo(self.camera, color, desk.FLAME, 0.030, 0.55 * flame)
         outside.halo(self.camera, color, desk.BULB, 0.085, 0.16)
         return color

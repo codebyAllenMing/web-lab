@@ -90,21 +90,46 @@ def _cushions() -> list:
             pillow("pink pillow", (1.72, 0.72, 3.68), (0.32, 0.175, 0.07), (0.05, 0.25, -1.0), (0.04, 1.0, 0.2))]
 
 
+def _rabbit_distance(p, flat=False, paw=None):
+    """Distance to the rabbit in its own units. flat: as a cut-out, all parts in one plane. paw: where the right
+    arm ends, (x, y), if it does not hang."""
+    def at(x, y, z):
+        return x, y, 0.0 if flat else z
+
+    m = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], axis=1)    # two sides alike
+    body = ellipsoid(p, at(0, 0.080, 0.008), (0.066, 0.084, 0.066))
+    head = ellipsoid(p, at(0, 0.205, 0.012), (0.073, 0.064, 0.062))
+    arm = capsule(m, at(0.055, 0.130, 0.010), at(0.072, 0.072, 0.050), 0.018, 0.021)
+    if paw is not None:
+        arm = np.where(p[:, 0] > 0, capsule(p, at(0.050, 0.125, 0.010), at(*paw, 0.010), 0.018, 0.024), arm)
+    foot = capsule(m, at(0.055, 0.028, 0.030), at(0.078, 0.030, 0.085), 0.026, 0.029)
+    soft = union(union(body, head, k=0.015), arm, foot, k=0.012)
+    ear = capsule(m, at(0.052, 0.252, 0.0), at(0.100, 0.225, 0.004), 0.016, 0.022)
+    lobe = capsule(m, at(0.100, 0.225, 0.004), at(0.112, 0.135, 0.012), 0.022, 0.029)
+    if flat:                    # hanging ears make the shadow's head look like a pair of shoulders: hold them out
+        ear, lobe = capsule(m, (0.045, 0.250, 0), (0.100, 0.318, 0), 0.015, 0.022), capsule(m, (0.100, 0.318, 0), (0.150, 0.315, 0), 0.022, 0.024)
+    hat = capsule(p, (0, 0.258, 0.0 if flat else 0.004), (0.004, 0.350, 0.0), 0.039, 0.006)
+    hat = np.maximum(hat, 0.254 - p[:, 1])
+    pompom = length(p - np.array([0.004, 0.362, 0.0], np.float32)) - 0.016
+    return np.minimum.reduce([soft, union(ear, lobe, k=0.01), hat, pompom])
+
+
 def rabbit() -> Sdf:
     def f(q):
-        p = q / RABBIT_SCALE + np.array([0, 0.19, 0], np.float32)
-        m = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], axis=1)    # two sides alike
-        body = ellipsoid(p, (0, 0.080, 0.008), (0.066, 0.084, 0.066))
-        head = ellipsoid(p, (0, 0.205, 0.012), (0.073, 0.064, 0.062))
-        arm = capsule(m, (0.055, 0.130, 0.010), (0.072, 0.072, 0.050), 0.018, 0.021)
-        foot = capsule(m, (0.055, 0.028, 0.030), (0.078, 0.030, 0.085), 0.026, 0.029)
-        soft = union(union(body, head, k=0.015), arm, foot, k=0.012)
-        ear = capsule(m, (0.052, 0.252, 0.0), (0.100, 0.225, 0.004), 0.016, 0.022)
-        lobe = capsule(m, (0.100, 0.225, 0.004), (0.112, 0.135, 0.012), 0.022, 0.029)
-        hat = capsule(p, (0, 0.258, 0.004), (0.004, 0.350, 0.0), 0.039, 0.006)
-        hat = np.maximum(hat, 0.254 - p[:, 1])
-        pompom = length(p - np.array([0.004, 0.362, 0.0], np.float32)) - 0.016
-        return np.minimum.reduce([soft, union(ear, lobe, k=0.01), hat, pompom]) * RABBIT_SCALE
+        return _rabbit_distance(q / RABBIT_SCALE + np.array([0, 0.19, 0], np.float32)) * RABBIT_SCALE
 
     x, y, z = RABBIT
     return Sdf("rabbit", f, (x, y + 0.19 * RABBIT_SCALE, z), np.array([0.15, 0.195, 0.125]) * RABBIT_SCALE, RABBIT_AXES, slow=0.85)
+
+
+PUPPET = (1.88, 0.71, 3.62)     # nearer the wall than the toy: its shadow falls beside the toy, inside the picture
+PUPPET_SCALE = 1.40             # the shadow looms a little larger than the toy, or it would be a dozen pixels
+
+
+def puppet(x, y, raised: float, swing: float) -> np.ndarray:
+    """True inside a flat cut-out of the rabbit, upright in the plane z = PUPPET[2]. Only the van's light meets it:
+    its shadow can move while the toy sits still."""
+    p = np.stack([x - PUPPET[0], y - PUPPET[1], np.zeros(len(x))], axis=1).astype(np.float32) / PUPPET_SCALE
+    turn = np.radians(-72 + (102 + 24 * swing) * raised)
+    reach = 0.062 + 0.078 * raised
+    return _rabbit_distance(p, True, (0.050 + reach * np.cos(turn), 0.125 + reach * np.sin(turn))) < 0

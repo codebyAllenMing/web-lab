@@ -2,6 +2,7 @@
 
     uv run python -m tools.shot                  # the quiet room and the room with a car
     uv run python -m tools.shot --car=-3.5,-2    # cars at these places on the street (z in metres)
+    uv run python -m tools.shot --at 12.4,23     # the loop at these seconds
     uv run python -m tools.shot --samples 1      # quick and jagged
     uv run python -m tools.shot --compare        # next to reference/car.png, and colours at fixed places
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from room import traffic
 from room.camera import HEIGHT, WIDTH, Camera
 from room.light import Renderer
 from room.post import enlarge, shrink, tone_map
@@ -36,6 +38,7 @@ PROBES = {
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--car", default="none,-3.5", help="street positions in metres, comma-separated; none = no car")
+    ap.add_argument("--at", help="seconds of the loop, comma-separated, instead of --car")
     ap.add_argument("--scale", type=int, default=4, help="enlargement of the 270x338 render (default 4)")
     ap.add_argument("--samples", type=int, default=3, help="rays per pixel along each side (default 3)")
     ap.add_argument("--compare", action="store_true", help="compare the car at -3.5 with the reference")
@@ -46,9 +49,11 @@ def main() -> None:
     print(f"unmoving light: {time.perf_counter() - start:.1f} s")
     OUT.mkdir(parents=True, exist_ok=True)
 
-    def picture(car: float | None) -> np.ndarray:
+    def picture(car: float | None, second: float | None = None) -> np.ndarray:
         start = time.perf_counter()
-        image = tone_map(shrink(renderer.render(car), WIDTH, HEIGHT, args.samples))
+        t = (second or 0.0) / traffic.SECONDS
+        cars = None if second is not None else [] if car is None else [traffic.Seen(car)]
+        image = tone_map(shrink(renderer.render(t, cars), WIDTH, HEIGHT, args.samples))
         print(f"frame: {(time.perf_counter() - start) * 1000:.0f} ms")
         return image
 
@@ -62,7 +67,10 @@ def main() -> None:
         Image.fromarray(enlarge(np.concatenate([mine, theirs], axis=1), args.scale)).save(OUT / "compare.png")
         print(OUT / "compare.png")
         return
-    for text in args.car.split(","):
+    for text in args.at.split(",") if args.at else []:
+        Image.fromarray(enlarge(picture(None, float(text)), args.scale)).save(OUT / f"at_{text}.png")
+        print(OUT / f"at_{text}.png")
+    for text in [] if args.at else args.car.split(","):
         name = "quiet" if text == "none" else f"car_{text}"
         image = picture(None if text == "none" else float(text))
         Image.fromarray(enlarge(image, args.scale)).save(OUT / f"{name}.png")

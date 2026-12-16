@@ -65,7 +65,7 @@ file. The renderer must run without that folder and simply leave them out.
 ## For the session that builds it
 
 - Steps 1 and 2 of "Order of work" are done (blockout; `reference/car.png`). Step 3: the furnished still is built,
-  see "Furnished room" below. Next: animation, then viewer.
+  see "Furnished room", and so is the animation with its sound, see "Animation". Next: the viewer (HTTPS, port 30003).
 - Experiment 0002 has a working ray caster, G-buffer, shot tool and viewer. No imports between experiments, but
   its files may be copied in and trimmed; say here which ones. Read its code and the "Rendering" part of
   `KNOWLEDGE.md`, not its 1,800 lines of notes.
@@ -119,11 +119,29 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
 - A sheet's slanted edge must be continuous: a step in an Sdf's outline shows as a black hole.
 - Against the reference (`--compare`): most places within about 30 % in linear light. Still darker than it: the
   chair seat (a third of it), the cream pillow (half), the middle of the floor (0.6). The far wall is a little too bright.
-- Not in yet: the private details (see "Private data"), the waving shadow, the cars seen through the window (the
-  ones painted there stand still and are lit even when the room is quiet).
+
+## Animation (2026-12-16)
+
+- `room/traffic.py` is the script: where each car is at each second. Picture and sound both read it. A car still
+  leaving at second 30 goes on at second 0.
+- Car 1 (5.2 s) leaves along the far wall. Car 2 (12.4 s) comes toward the camera: its beam shines through the
+  glass at us, and mist and water scatter light mostly onward, so only this car makes the glass glow. Its patch falls on
+  the wall behind the camera, where no pixel can find it; `Renderer.behind` works that bounce out from the window.
+- Car 3 (23 s) is a van with lamps at 1.5 m. An ordinary car's beam (0.8 m) rises from below the sill and passes
+  over the rabbit's head. It slows to 0.7 m/s by the window; at 6 m/s the light is on that spot for a third of a second.
+- The waving shadow is a flat cut-out (`bed.puppet`) that only the van's light meets, and only on the far wall; a
+  ray's crossing with its plane is one test, cheaper than a second rabbit in the scene. It stands nearer the wall than
+  the toy, or the shadow would fall outside the picture. First try, 1.75x with the toy's hanging ears: the ears
+  read as shoulders, a headless giant. Now 1.4x with the ears held out.
+- Rays only start for points whose line to the lamp crosses the window opening.
+- Rain on the glass is one function of the place on the glass (`outside.drops`): seen directly and as shadows on
+  the wall. The shadows use the middle of the lamp, not its width, which would blur them away.
+- Everything that moves makes a whole number of periods in the loop; noise tables are read modulo that period.
+- The private pictures are `private/glass.png` and `private/wall.png`, read by `room/extras.py`.
+- Sound (`tools/audio.py`): noise shaped on the whole loop, so it has no seam; tyre hiss, spray and engine follow
+  each car's distance and speed. Checked by numbers only; the user's ear decides.
 
 ## Not decided
 
 - Books: the user asked for books of the deep-conversation kind. Proposed: a small stack on the floor by the bed
   and one left open face down on the quilt, a ribbon marking the page; invented plain covers, no real titles.
-- Sound: not discussed.
