@@ -1,7 +1,7 @@
 [project]
 name = "rainy-room"
 version = "0.1.0"
-description = "A tiny 3D renderer in Python and NumPy: a small bedroom on a rainy morning before dawn."
+description = "A tiny 3D renderer in Python and NumPy: a small bedroom over one day, in a minute."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "numpy",

@@ -44,6 +44,8 @@ code had been copied into 0001; its measurements and method are in the git histo
 - Warm lamp light over a blue night grade turns surfaces pink; where a lamp is bright, take the cool fill away (as an adapted eye does), and give materials a share of lamp light so nearby sand can stay cold. *([0002](experiments/0002-numpy-beach-renderer))*
 - When one clock switches between two regimes (`hour < 12`), every quantity the branch selects must be equal on both sides where it switches; and a light's fade-in must reach zero where the light is switched off, or the first frame jumps. *([0002](experiments/0002-numpy-beach-renderer))*
 - A dot-matrix mask composited in sRGB (browser canvas) lets through less light than in linear (0.57 against 0.65 for the same mask): the brightness compensation cannot be shared. *([0002](experiments/0002-numpy-beach-renderer))*
+- Many lamps and a changing hour with a fixed camera: trace once, without colour, how much each point gets from every light, then recombine per frame with colours and factors; only a light that moves needs new shadow rays (a whole day with seven lamps at 270x480: about 0.24 s a frame). *([0003](experiments/0003-rainy-room))*
+- A moving figure in a pre-traced scene: trace each pose only in its own rectangle, cache it, and tie the random numbers to the camera's rays instead of the layer, or the grain flickers from pose to pose. *([0003](experiments/0003-rainy-room))*
 
 ## Audio
 
@@ -53,6 +55,7 @@ code had been copied into 0001; its measurements and method are in the git histo
 - What sounds "electronic": a lead made of clean exact harmonics, a regular vibrato, a sine falling in pitch for a thump (that is a drum machine's kick). Struck instruments synthesise more convincingly: a marimba bar is partials at 1 : 4 : 10 with the upper two gone in hundredths of a second, plus a few milliseconds of noise for the mallet. *([0002](experiments/0002-numpy-beach-renderer))*
 - Browser: loop sound with a Web Audio `AudioBufferSourceNode` (`loop = true`), not `<audio loop>`, which leaves a gap at the seam of an mp3; let the audio clock drive the frames. *([0002](experiments/0002-numpy-beach-renderer))*
 - An agent cannot hear: it can verify length, seam, pitch and level by numbers, and must say that timbre and taste were not checked. Three arrangements were needed, each corrected by one sentence from the listener. *([0002](experiments/0002-numpy-beach-renderer))*
+- Fitting a recorded track to a loop: choose a tempo at which whole bars fill the loop (72 beats a minute: 18 bars in 4/4 are 60 s), and hide bars that break the chord cycle where the track is quiet; no stretching needed. *([0003](experiments/0003-rainy-room))*
 
 ## Backend
 

@@ -25,7 +25,7 @@ For whoever resumes this experiment.
 
 1. Blockout: walls, window, bed, desk as plain boxes, with occlusion and one passing car. Stills only.
    **Stop here for the user to judge the camera.**
-2. The user gives that render to an image model: same camera, fill in the detail. That image is the reference.
+2. A reference image is made from that render: same camera, with the detail filled in.
 3. Enrich the scene toward it, then the animation, then the viewer.
 
 In 0002 the images came first and the camera had to be solved back from them.
@@ -62,15 +62,14 @@ The writing on the glass and the date on the wall calendar are personal. They li
 read `private/README.md` first, it says what they are and where they go. Do not describe them in any committed
 file. The renderer must run without that folder and simply leave them out.
 
-## For the session that builds it
+## Resuming
 
-- Steps 1 and 2 of "Order of work" are done (blockout; `reference/car.png`). Step 3: the furnished still is built,
-  see "Furnished room", and so is the animation with its sound, see "Animation". Next: the viewer (HTTPS, port 30003).
+- The experiment is closed. The result is the second room, see "Second room" and "A day in a minute"; "Blockout",
+  "Furnished room" and "Animation" describe the first one, which is in the git history. The viewer (HTTPS, port 30003)
+  was not built: the result is a video.
 - Experiment 0002 has a working ray caster, G-buffer, shot tool and viewer. No imports between experiments, but
   its files may be copied in and trimmed; say here which ones. Read its code and the "Rendering" part of
   `KNOWLEDGE.md`, not its 1,800 lines of notes.
-- The user is careful with tokens: one agent at a time if any, at most two render-look-change rounds before
-  showing a result, small crops instead of full frames. In 0002 the user preferred Claude Fable 5.2 for objects.
 - Always look at a rendered image before saying that something looks right.
 
 ## Blockout (2026-12-16)
@@ -200,8 +199,3 @@ day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the s
   18 bars are exactly 60 s, so nothing is stretched. Its chords go round in four bars and 18 is not a multiple of four: the
   two bars that do not fit are hidden where the track's own ending dies away in the rainy night. Tempo, bar lines and
   like bars were found from onsets and chroma with NumPy.
-
-## Not decided
-
-- Books: the user asked for books of the deep-conversation kind. Proposed: a small stack on the floor by the bed
-  and one left open face down on the quilt, a ribbon marking the page; invented plain covers, no real titles.
