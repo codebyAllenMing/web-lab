@@ -178,7 +178,7 @@ How to change the scene:
 ## Decisions and reasons
 
 - **Occlusion** (unchanged from the first version): opaque surface points go through a per-pixel depth buffer (nearest wins); emissive points (flames, snow, steam, bulbs, glows) are additive and depth-tested against that buffer without writing to it, so nothing needs sorting.
-- **Fireplace on the back wall, left side, not on the left wall** (deviation from the brief). On a side wall
+- **Fireplace on the back wall, left side, not on the left wall** (deviation from the plan). On a side wall
   seen from a camera that faces the back wall the firebox is foreshortened to under half its width and the
   flames, the cat in front of them and the mantel lights overlap in a few columns. Moving it is one block in
   `layout.ts` plus the face directions in `fireplace.ts`.
@@ -247,7 +247,7 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
   were still hidden, because the footprints of the surrounding branch-tip points are nearer the camera
   and cover the bulb's pixels (emissive points are depth-tested without bias). Standing the bulbs 9 cm off
   (`BULB_OFFSET`) did: front-side tree bulbs with less than 25 % of their core visible went from 16 of 31
-  to 5 of 31 in an offline projection at 1x, 256x144 (script by the checker, not kept in the repo). Bauble
+  to 5 of 31 in an offline projection at 1x, 256x144 (script not kept in the repo). Bauble
   density 7000 -> 2000 (7,618 -> 2,168 points; most never won a pixel). Total now 90,296 points at 1x.
   `lastActivity()` also covers the firework (`STAR_TAIL`), and `room.ts` warns if the loop length does not
   repeat the film grain a whole number of times. None of this was looked at in the browser.
@@ -372,7 +372,7 @@ Points 2x and 4x, and `glow radius`, were not measured in this version.
   with a pale head; the ears are 5-6 px.
 - **A main-thread stall longer than the scheduler's lookahead drops notes.** The Worker only supplies the
   timer; `tick()` runs on the main thread. The bench button blocks for about 0.8 s and a scene rebuild at 4x
-  for about 0.33 s (both figures from the checker's review, not measured here). So: `points` and `bench` are
+  for about 0.33 s (both figures from a separate review, not measured here). So: `points` and `bench` are
   disabled while the music plays, and the lookahead is 400 ms instead of the 100 ms used in `audio-clock-sync` (start times are exact
   either way). Still exposed: changing the resolution (new engine, new canvas buffers), anything else that
   blocks for more than 400 ms, and a background tab if the Worker timer is throttled. Dropped notes are
