@@ -26,6 +26,10 @@ The tree grows (9 s), then a year of 60 s runs and repeats while the camera turn
 the camera further, scroll to zoom. The panel steps through trees, pauses, moves through the year with a slider,
 jumps to the middle of each season, stops the turning and grows the tree again.
 
+Video: with `pnpm dev` running, `pnpm export` writes `frontend/out/four-seasons-tree.mp4` (1920×1080, 30 fps, 69 s:
+the growth, then one year; no sound), frame by frame, in about 7 minutes. It needs Google Chrome and `ffmpeg`.
+`--from` / `--to` (seconds) render a stretch, `--seed` another tree, `--crf` a smaller file (default 18, about 160 MB).
+
 ## Conclusion
 
 It works, and cheaply: 11 draw calls and 4 to 8 ms a frame on an M2 (DPR 1 to 2), a steady 60 fps, about 0.1 ms of
@@ -48,5 +52,5 @@ code was copied. Details, measurements and decisions in `NOTES.md`.
 
 ## Status
 
-Done: all six planned steps. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
+Done: all six planned steps, and a video export added after closing. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
 sound. Measured only in headless Chrome on one machine.

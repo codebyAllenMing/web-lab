@@ -95,6 +95,11 @@ export type Stage = {
 	setPlaying: (playing: boolean) => void;
 	/** The camera turns once around the tree per year. */
 	setTurning: (turning: boolean) => void;
+	/**
+	 * One timeline for a video: seconds from the first growth, `GROW_SECONDS` of growth and then the year. Pauses
+	 * the clock, so every frame of an export is exactly the moment asked for.
+	 */
+	setTimeline: (seconds: number) => void;
 	/** True once the timetables of the current tree have arrived from the worker. */
 	isReady: () => boolean;
 	/** Measurement (step 6): renders frames back to back at a moment of the year; see BenchResult. */
@@ -103,7 +108,7 @@ export type Stage = {
 };
 
 /** Seconds of the opening growth, from the root to the farthest twig. */
-const GROW_SECONDS = 9;
+export const GROW_SECONDS = 9;
 /** Seconds over which the glow of new growth fades once the tree is grown. */
 const GLOW_FADE_SECONDS = 1.5;
 
@@ -425,7 +430,8 @@ export function createStage(
 				growSeconds = GROW_SECONDS;
 			}
 		} else {
-			glowSeconds = Math.min(GLOW_FADE_SECONDS, glowSeconds + dt);
+			// Only while playing, like the year: a paused frame (a still, a video frame) is fully decided by the clock.
+			if (playing) glowSeconds = Math.min(GLOW_FADE_SECONDS, glowSeconds + dt);
 			if (playing) year = (year + dt / YEAR_SECONDS) % 1;
 		}
 		// Eased: slow from the root, fast through the limbs, slowing again into the twigs.
@@ -500,6 +506,21 @@ export function createStage(
 		},
 		setTurning: (next) => {
 			turning = next;
+		},
+		setTimeline: (seconds) => {
+			playing = false;
+			if (seconds < GROW_SECONDS) {
+				growing = true;
+				growSeconds = Math.max(0, seconds);
+				glowSeconds = 0;
+				year = 0;
+			} else {
+				growing = false;
+				growSeconds = GROW_SECONDS;
+				glowSeconds = Math.min(GLOW_FADE_SECONDS, seconds - GROW_SECONDS);
+				year = ((seconds - GROW_SECONDS) / YEAR_SECONDS) % 1;
+			}
+			lastReported = -1;
 		},
 		isReady: () => ready,
 		bench,

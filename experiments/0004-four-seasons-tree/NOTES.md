@@ -306,6 +306,22 @@ back to back.
   the whole frame.
 - Not measured: a real (not headless) browser window with compositing, other machines.
 
+## After closing: a video
+
+Asked for after the experiment was closed: a video like the one of the beach renderer, but landscape 1920×1080, the
+growth and then one year, no sound.
+
+- Frame by frame, not recorded: `Stage.setTimeline(seconds)` sets the growth and the year for any second of a
+  timeline (0 to 9 growth, then the year) and pauses the clock; `?clean=1` hides the panel. `scripts/export-video.mjs`
+  (Node, no packages) drives headless Chrome over the DevTools protocol, sets each moment, waits two animation frames
+  and pipes the PNG into `ffmpeg -f image2pipe` (libx264, CRF 18, yuv420p). No frame is dropped and none depends on
+  how fast the machine draws.
+- The glow after the growth advanced even while paused, so a paused frame was not fully decided by the clock: it now
+  advances only while playing, like the year.
+- 2070 frames in 7.4 min (0.13 s a frame early on, slower once leaves and snow fill the picture). 164 MB at CRF 18:
+  falling leaves, petals and snow compress badly.
+- Seen in the video: for a second or two around 0.78 the fallen leaves still show while the snow covers the ground.
+
 ## Current files (frontend/src)
 
 Steps 2 and 3 name files that later steps replaced: `looks.ts` became `scene/seasons.ts` (light and colour per
@@ -318,6 +334,7 @@ shader for leaves, blossoms and petals) and `scene/timetable.worker.ts`.
 - `scene/bark.ts`: wood, snow on it, the opening growth. `scene/landscape.ts`: sky and ground.
 - `scene/crown-light.ts`: the light grid. `scene/textures.ts`: canvas pictures. `scene/snowfall.ts`: flakes.
 - `scene/sizes.ts`: quad sizes and blocking areas shared with the worker. `scene/random.ts`: seeded streams, `hash01`.
+- `../scripts/export-video.mjs`: the video export (`pnpm export`).
 
 ## Open questions
 

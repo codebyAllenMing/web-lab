@@ -27,6 +27,8 @@ export default function App() {
 	const [year, setYear] = useState(() => readYear() ?? 0);
 	const [growing, setGrowing] = useState(false);
 	const [stats, setStats] = useState<StageStats | null>(null);
+	/** `?clean=1`: the scene alone, without the panel (for video frames). */
+	const clean = params.get("clean") === "1";
 
 	useEffect(() => {
 		const created = createStage(host.current!, setStats, (y, g) => {
@@ -71,7 +73,7 @@ export default function App() {
 	return (
 		<>
 			<div ref={host} className="stage" />
-			<div className="panel">
+			<div className="panel" hidden={clean}>
 				<div className="seed">
 					<button type="button" onClick={() => setSeed((s) => Math.max(1, s - 1))}>
 						‹
