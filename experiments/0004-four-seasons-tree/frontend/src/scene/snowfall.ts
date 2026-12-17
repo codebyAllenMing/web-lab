@@ -19,7 +19,8 @@ const FALLS_PER_YEAR = 4;
 
 export type Snowfall = {
 	points: Points;
-	update: (year: number, amount: number, pixelsPerUnit: number) => void;
+	/** `maxPixels`: the cap on a flake's size; left out, 6 px × the pixel ratio. */
+	update: (year: number, amount: number, pixelsPerUnit: number, maxPixels?: number) => void;
 	dispose: () => void;
 };
 
@@ -43,7 +44,9 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture, 
 
 	const material = new ShaderMaterial({
 		transparent: true,
-		depthWrite: false,
+		// Written, so the depth of field blurs a flake by its own distance and not by what lies behind it. Where the
+		// sprite is faint it is discarded and writes nothing.
+		depthWrite: true,
 		fog: true,
 		uniforms: UniformsUtils.merge([
 			UniformsLib.fog,
@@ -54,7 +57,7 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture, 
 				uSize: { value: 0.06 },
 				uBrightness: { value: brightness },
 				uPixelsPerUnit: { value: 1 },
-				uMaxPixels: { value: 6 * Math.min(window.devicePixelRatio, 2) },
+				uMaxPixels: { value: 0 },
 			},
 		]),
 		vertexShader: /* glsl */ `
@@ -87,7 +90,7 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture, 
 			#include <fog_pars_fragment>
 			void main() {
 				float a = texture2D(uMap, gl_PointCoord).a * vShow;
-				if (a < 0.01) discard;
+				if (a < 0.35) discard;
 				gl_FragColor = vec4(vec3(uBrightness), a);
 				#include <fog_fragment>
 			}
@@ -99,7 +102,8 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture, 
 
 	return {
 		points,
-		update: (year, amount, pixelsPerUnit) => {
+		update: (year, amount, pixelsPerUnit, maxPixels = 6 * Math.min(window.devicePixelRatio, 2)) => {
+			material.uniforms.uMaxPixels.value = maxPixels;
 			material.uniforms.uYear.value = year;
 			material.uniforms.uAmount.value = amount;
 			material.uniforms.uPixelsPerUnit.value = pixelsPerUnit;

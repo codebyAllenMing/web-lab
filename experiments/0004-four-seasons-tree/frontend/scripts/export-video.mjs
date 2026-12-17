@@ -57,6 +57,18 @@ const chrome = spawn(
 	],
 	{ stdio: "ignore" },
 );
+// However the script ends: no Chrome left running (a failed export left one rendering in the background for an hour,
+// which also slowed every later measurement), no profile left behind. A finished export has already waited for both.
+let ffmpegProcess = null;
+process.on("exit", () => {
+	if (chrome.exitCode === null) chrome.kill("SIGKILL");
+	if (ffmpegProcess && ffmpegProcess.exitCode === null) ffmpegProcess.kill("SIGKILL");
+	try {
+		rmSync(profile, { recursive: true, force: true });
+	} catch {
+		// Chrome may still hold files for a moment; the profile is in the temporary folder.
+	}
+});
 
 let version;
 for (let i = 0; i < 100 && !version; i++) {
@@ -73,13 +85,35 @@ await new Promise((resolve) => ws.addEventListener("open", resolve));
 let nextId = 0;
 let sessionId;
 const pending = new Map();
+// What the page reported: printed when something fails. A failed export once left only "Node.js v24.19.0" behind
+// (the error cut off by `tail`); the cause was one module request of the page failing, so the app never started.
+const pageLog = [];
+let pageGone = null;
+let exporting = false;
 ws.addEventListener("message", (event) => {
 	const message = JSON.parse(event.data);
 	if (message.id && pending.has(message.id)) {
 		pending.get(message.id)(message);
 		pending.delete(message.id);
+		return;
+	}
+	const { method, params } = message;
+	if (method === "Log.entryAdded" && params.entry.level === "error") {
+		pageLog.push(`${params.entry.source}: ${params.entry.text} ${params.entry.url ?? ""}`);
+	} else if (method === "Runtime.exceptionThrown") {
+		const details = params.exceptionDetails;
+		pageLog.push(`exception: ${details.exception?.description ?? details.text}`);
+	} else if (method === "Inspector.targetCrashed") {
+		pageGone = "the page crashed";
+	} else if (method === "Page.frameNavigated" && !params.frame.parentId && exporting) {
+		// A reload (a dev server update, for one) restarts the app: frames after it would not be what was asked for.
+		pageGone = `the page navigated to ${params.frame.url} during the export`;
 	}
 });
+const failure = (what) => {
+	const log = pageLog.length ? `\npage messages:\n  ${pageLog.slice(-20).join("\n  ")}` : "\nno page messages";
+	return new Error(`${what}${log}`);
+};
 const send = (method, params = {}, session = sessionId) =>
 	new Promise((resolve, reject) => {
 		const id = ++nextId;
@@ -90,7 +124,10 @@ const send = (method, params = {}, session = sessionId) =>
 	});
 const evaluate = async (expression) => {
 	const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-	if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+	if (result.exceptionDetails) {
+		const details = result.exceptionDetails;
+		throw failure(details.exception?.description ?? details.text);
+	}
 	return result.result.value;
 };
 
@@ -98,6 +135,8 @@ const { targetId } = await send("Target.createTarget", { url: "about:blank" }, u
 ({ sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }, undefined));
 await send("Page.enable");
 await send("Runtime.enable");
+await send("Log.enable");
+await send("Inspector.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
 // The scene alone, paused, no opening of its own: the timeline below decides every frame.
@@ -109,13 +148,28 @@ page.search = new URLSearchParams({
 	grow: "0",
 	...(values.mode === "film" ? { mode: "film" } : {}),
 }).toString();
-await send("Page.navigate", { url: page.toString() });
-let ready = false;
-for (let i = 0; i < 300 && !ready; i++) {
-	await sleep(100);
-	ready = await evaluate("!!(window.__lab && window.__lab.isReady())").catch(() => false);
+const waitReady = async () => {
+	for (let i = 0; i < 300; i++) {
+		await sleep(100);
+		if (await evaluate("!!(window.__lab && window.__lab.isReady())").catch(() => false)) return true;
+	}
+	return false;
+};
+const navigation = await send("Page.navigate", { url: page.toString() });
+if (navigation.errorText) pageLog.push(`navigation: ${navigation.errorText}`);
+// One more try: a module request failing once left a page without the app.
+let ready = await waitReady();
+if (!ready) {
+	console.log(`the page did not get ready, loading it again; it reported:\n  ${pageLog.join("\n  ") || "nothing"}`);
+	pageLog.length = 0;
+	await send("Page.reload", { ignoreCache: true });
+	ready = await waitReady();
 }
-if (!ready) throw new Error(`the page did not get ready; is the dev server running at ${values.url}?`);
+if (!ready) throw failure(`the page did not get ready twice; is the dev server running at ${values.url}?`);
+// A lost WebGL context draws nothing more; noticed below.
+await evaluate(
+	"document.querySelector('canvas').addEventListener('webglcontextlost', () => { window.__contextLost = true; })",
+);
 
 // ffmpeg reads PNG frames from a pipe: nothing is written to disk but the video.
 mkdirSync(dirname(values.out), { recursive: true });
@@ -137,18 +191,22 @@ const ffmpeg = spawn(
 	],
 	{ stdio: ["pipe", "inherit", "inherit"] },
 );
+ffmpegProcess = ffmpeg;
 const done = new Promise((resolve, reject) =>
 	ffmpeg.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}`)))),
 );
 
 const started = Date.now();
+exporting = true;
 for (let i = 0; i < frames; i++) {
+	if (pageGone) throw failure(`frame ${i}: ${pageGone}`);
 	const seconds = from + i / fps;
 	// Set the moment, then let two frames draw it (the first may still show the previous moment).
 	await evaluate(
 		`window.__lab.setTimeline(${seconds}); ` +
 			"new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
 	);
+	if (await evaluate("!!window.__contextLost")) throw failure(`frame ${i}: the WebGL context was lost`);
 	const { data } = await send("Page.captureScreenshot", { format: "png" });
 	if (!ffmpeg.stdin.write(Buffer.from(data, "base64"))) {
 		await new Promise((resolve) => ffmpeg.stdin.once("drain", resolve));

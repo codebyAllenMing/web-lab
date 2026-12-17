@@ -94,6 +94,22 @@ export type BenchResult = {
 	envMedian: number;
 };
 
+export type FilmSample = {
+	seconds: number;
+	shot: string;
+	position: [number, number, number];
+	/** Unit vector the camera looks along. */
+	direction: [number, number, number];
+	fov: number;
+	focus: number;
+	aperture: number;
+	/** The subject in normalised device coordinates (−1 to 1), and whether it is in front of the camera. */
+	subject: [number, number];
+	inFront: boolean;
+	/** The points this shot keeps in the safe area, the same way. */
+	keep: { at: [number, number]; inFront: boolean }[];
+};
+
 export type HdrResult = {
 	/** Linear-light luminance of the current frame before tone mapping. */
 	max: number;
@@ -123,6 +139,8 @@ export type Stage = {
 	setMode: (mode: CameraMode) => void;
 	/** Years at which film mode cuts, for measuring. */
 	filmCuts: () => number[];
+	/** Measurement: film mode's camera at moments of the timeline (seconds), without drawing. */
+	filmTrack: (seconds: number[]) => FilmSample[];
 	/**
 	 * One timeline for a video: seconds from the first growth, `GROW_SECONDS` of growth and then the year. Pauses
 	 * the clock, so every frame of an export is exactly the moment asked for.
@@ -345,6 +363,8 @@ export function createStage(
 	let lastYearForCamera = 0;
 	let mode: CameraMode = "free";
 	let treeHeight = 7;
+	/** The film shot's aperture this frame (0 in free mode, or without post-processing). */
+	let aperture = 0;
 	// The free camera while film mode has it, to give back.
 	const freeCamera = { position: new Vector3(), target: new Vector3(), fov: 40 };
 
@@ -456,7 +476,10 @@ export function createStage(
 
 		// Pixels per metre at one metre from the camera, for the size of the snowflakes.
 		const pixelsPerUnit = (camera.projectionMatrix.elements[5] * renderer.getDrawingBufferSize(drawingSize).y) / 2;
-		snowfall?.update(year, snowfallAt(year), pixelsPerUnit);
+		// With depth of field the flakes near the camera keep their size and the blur makes discs of them: capped at
+		// 6 px they had too little light to show once spread over a disc.
+		const height = renderer.getDrawingBufferSize(drawingSize).y;
+		snowfall?.update(year, snowfallAt(year), pixelsPerUnit, aperture > 0 ? 0.04 * height : undefined);
 	};
 
 	/**
@@ -474,10 +497,14 @@ export function createStage(
 
 	const placeCamera = () => {
 		if (mode === "film") {
-			placeFilmCamera(camera, treeHeight, growing, growSeconds, GROW_SECONDS, year);
+			const film = placeFilmCamera(camera, treeHeight, growing, growSeconds, GROW_SECONDS, year);
+			aperture = film.aperture;
+			post?.setFocus(film.focus, film.aperture);
 			lastYearForCamera = year;
 			return;
 		}
+		aperture = 0;
+		post?.setFocus(0, 0);
 		turnCamera();
 		controls.update();
 	};
@@ -641,6 +668,36 @@ export function createStage(
 		},
 		setMode,
 		filmCuts: () => [...filmCuts],
+		filmTrack: (list) => {
+			const probe = camera.clone();
+			const direction = new Vector3();
+			const ndc = new Vector3();
+			return list.map((seconds) => {
+				const inGrowth = seconds < GROW_SECONDS;
+				const at = inGrowth ? 0 : ((seconds - GROW_SECONDS) / YEAR_SECONDS) % 1;
+				const film = placeFilmCamera(probe, treeHeight, inGrowth, Math.max(0, seconds), GROW_SECONDS, at);
+				probe.updateMatrixWorld();
+				probe.getWorldDirection(direction);
+				const project = (point: Vector3) => {
+					ndc.copy(point).project(probe);
+					const inFront = point.clone().sub(probe.position).dot(direction) > 0;
+					return { at: [ndc.x, ndc.y] as [number, number], inFront };
+				};
+				const subject = project(film.subject);
+				return {
+					seconds,
+					shot: film.shot,
+					position: probe.position.toArray(),
+					direction: direction.toArray(),
+					fov: probe.fov,
+					focus: film.focus,
+					aperture: film.aperture,
+					subject: subject.at,
+					inFront: subject.inFront,
+					keep: film.keep.map(project),
+				};
+			});
+		},
 		setTimeline: (seconds) => {
 			playing = false;
 			if (seconds < GROW_SECONDS) {

@@ -447,10 +447,96 @@ median / p95 in ms, the old pipeline measured again in the same session:
   going behind leaves, its bloom gone in a third of a second, which is the shot doing what it should. Next 1.34, then
   1.14. The seam pair 0.998 → 0: 0.97 × its neighbours; year 0 and year 1 identical.
 - Video: `pnpm export --mode film`, 2070 frames in 20 min (the free camera's took 7.4 min: close shots fill the frame
-  with leaves and petals), 249 MB at CRF 18. The first full run stopped part way with an error whose message was
-  cut off by `tail`; a second run went through, and the cause was not found.
+  with leaves and petals), 249 MB at CRF 18. The first full run stopped; see "The export that stopped" below.
 - A trap in that test: `setYear(0.42)` stores `((0.42 % 1) + 1) % 1` = 0.41999…, which is still the shot before the cut
   at 0.42. Cuts at round years land one sample late; the pair after the cut looked like a jump of 46 ×.
+
+## Film, stage 2, continued: depth of field, checking the camera, the failed export
+
+### Depth of field and focus pulls
+
+- Focus is computed every frame: each pose has an `aperture` (the blur of a point at infinity, as a share of the frame's
+  height) and a subject (the point looked at, moved `focusNear` metres toward the camera); the focus distance is the
+  camera's distance to it (4.7 to 22.2 m over the film). Moving `focusNear` within a shot pulls focus: petals (from 7 m
+  in front of the tree back to the tree) and leaves fall (from the leaves lying near the camera to the trunk).
+- three.js's `BokehPass` was not usable: it renders depth again with `scene.overrideMaterial = MeshDepthMaterial`,
+  which drops what the foliage's vertex shader does (falling petals would have their depth on the twig, hidden leaves
+  at scale 0 would be in it at full size). Its `BokehShader` also blurs in proportion to |depth − focus| in metres,
+  and does not keep a sharp subject from being washed over by the background.
+- Instead (`post.ts`): the scene target carries a `DepthTexture` (resolved from the 4× MSAA buffer with the colour),
+  and one gather pass along a spiral (after Dennis Gustafsson, "Bokeh depth of field in a single pass") with a
+  thin-lens blur, radius = ½ × aperture × |1 − focus / depth|, at most 14 px of a 1080-high frame. A sample behind the
+  pixel may blur onto it at most twice the pixel's own blur.
+- Snowflakes (`Points`) did not write depth (`depthWrite: false`): the depth under a flake was whatever lay behind it,
+  so a flake would have been blurred as the background. They now write depth where their sprite is not faint
+  (`discard` below alpha 0.35).
+- Snow bokeh was invisible at first: the flakes were capped at 6 px (against white discs next to the camera, step 4),
+  and a 3 px flake spread over a 15 px disc keeps 4 % of its light: nothing against a bright winter sky. With depth of
+  field on, the cap is 4 % of the frame's height, so flakes near the camera keep their size and the blur makes discs of
+  them. First snow has aperture 0.016.
+- Cost: full size, 82 samples a pixel, it added 3.5 ms at DPR 1 and 25 to 35 ms at DPR 2. The blur now runs at no
+  more than 1080 rows (a half-float target with how far blur reaches in alpha) and a composite at full size takes the
+  sharp picture where blur reaches less than about a pixel. Playing film mode, 600 frames from each of 0.17, 0.33,
+  0.74: DPR 1 none over 16.8 ms; DPR 2 median 16.7 ms, 7 to 11 % of frames at 33 ms. A 1080p export gets the blur at
+  full size.
+- The back-to-back bench was not reliable here: in film mode at 0.76 its median (3.7 ms at DPR 1, 4.1 at DPR 2) was
+  below free mode, with a p95 of 23 to 41 ms. Some frames' `readPixels` returned before the GPU had finished, and the
+  work landed on later frames. Not explained; pacing while playing was measured instead.
+
+### Checking the camera (film.ts through `Stage.filmTrack`)
+
+Film mode's camera sampled 60 times a second over the whole timeline (4140 moments), without drawing:
+
+| shot | speed max m/s | acceleration max m/s² | turning max °/s |
+|---|---|---|---|
+| growth | 3.86 | 2.19 | 8.1 |
+| thaw | 1.40 | 0.42 | 3.3 |
+| blossom | 1.27 | 0.74 | 8.4 |
+| petals | 1.20 | 0.49 | 5.7 |
+| leaves | 2.30 | 1.33 | 8.9 |
+| into the light | 0.39 | 0.14 | 2.8 |
+| turning | 2.07 | 0.66 | 6.1 |
+| leaves fall | 0.42 | 0.11 | 2.2 |
+| first snow | 1.22 | 0.49 | 5.4 |
+| winter sun | 0.97 | 0.31 | 2.9 |
+
+- Continuity within a shot: the largest change of velocity between neighbouring samples is 1.6 to 2.1 × the median
+  change in every shot (no step). Without a cut: the growth hands over to the year at 9 s with velocity (1.12, 0.13,
+  −0.72) before and (1.15, 0.12, −0.77) m/s after; the seam, inside the thaw shot, (1.15, 0.12, −0.76) and (1.15,
+  0.12, −0.77).
+- What the check found and what changed:
+  - A frame at 13.2 s showed the thaw shot's first pose for one frame (553 m/s). The year there is 0.0699…, and
+    0.0699… + 1 rounds to 1.07, so it was in no shot's window and fell through to a default. A shot is now found by
+    starts alone (the last start at or before the year, else the one across the seam): no gap is possible.
+  - The growth arrived at the year at rest while the thaw shot was moving at 1.15 m/s: a jolt at 9 s. The growth now
+    heads for the thaw shot as it would be before year 0 (run backwards), and arrives with the weight flat, so with the
+    thaw shot's position and velocity.
+  - Holding the thaw shot's first pose before its start, then letting it move, kicked the growth at 4.8 s (8.9 m/s²);
+    the move now runs on backwards at its starting slope: 2.2 m/s².
+- Framing: each shot names the points of the tree it keeps (`keep`: the foot of the trunk, the top), projected to the
+  screen and checked against the 90 % safe area (|x|, |y| ≤ 0.9 in normalised device coordinates). The subject in focus
+  is the point looked at or on the line to it, so it is always at the centre; checking it says nothing. Found: the
+  foot of the trunk left the frame in the petals shot from 18.3 to 23.4 s (to 1.03): looking up less (3.3 and 3.2 m
+  instead of 3.6 and 3.8). Now nothing leaves the safe area; the tightest are the petals shot (0.86) and leaves fall
+  (0.85). Blossom and into the light keep nothing: they are inside the crown by design.
+
+### The export that stopped
+
+- The first full film export stopped with only "Node.js v24.19.0" left in its output (`tail -2` cut off the rest).
+  Its Chrome was still running an hour later (the script threw before it killed Chrome), with the page still open:
+  attached to it over the DevTools protocol, the page had no canvas and no `window.__lab`, and its log held one error,
+  `Failed to load resource: net::ERR_FAILED` for `/node_modules/.vite/deps/three_addons_postprocessing_TexturePass__js.js`.
+  One module request failed, the app never started, the script waited 30 s and threw "the page did not get ready".
+  The version in that URL was the current one and the file loads fine; why the request failed once was not found, and
+  it has not happened again (a 1 s export and a full one right after went through).
+- Three Chrome processes left by failed scripts (this export and two screenshot scripts) had been rendering the scene
+  in the background for an hour. They doubled every measurement taken meanwhile (free mode 11 to 24 ms instead of 3 to
+  10); those numbers were thrown away and measured again.
+- `scripts/export-video.mjs` now: collects the page's errors and exceptions and prints them with any failure; loads the
+  page a second time if it does not get ready; stops if the page navigates (a dev server reload), crashes, or loses its
+  WebGL context during the export; and on any exit kills Chrome and ffmpeg and removes the profile.
+- Run again in full with the output kept: 2070 frames in 23 min, 210 MB, no error, nothing left running. The frames
+  around 13.2 s go from the thaw shot straight to the blossom shot.
 
 ## Current files (frontend/src)
 

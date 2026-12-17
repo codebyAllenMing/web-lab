@@ -55,5 +55,5 @@ code was copied. Details, measurements and decisions in `NOTES.md`.
 ## Status
 
 Done: all six planned steps, and a video export added after closing. After closing, a film mode is being added in
-three stages (NOTES, "Film"); stages 1 (post-processing, the sky's light) and 2 (film mode, shots) are done. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
+three stages (NOTES, "Film"); stages 1 (post-processing, the sky's light) and 2 (film mode, shots, depth of field) are done. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
 sound. Measured only in headless Chrome on one machine.
