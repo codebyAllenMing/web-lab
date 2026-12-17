@@ -1,7 +1,7 @@
 # Knowledge
 
 Reusable lessons promoted from experiment NOTES. One line each, linking to the source experiment.
-Maintained by the coordinator when a batch of experiments closes.
+Updated when an experiment closes.
 
 The experiment `audio-clock-sync` was removed on 2026-12-12 once its results were recorded here and its
 code had been copied into 0001; its measurements and method are in the git history (last present in commit `3dd3d5d`).
@@ -34,7 +34,7 @@ code had been copied into 0001; its measurements and method are in the git histo
 - Matching a reference image: sample the reference and the render at the same points and compare numbers; take the target colour back through your own tone map before using it as a linear value. *([0002](experiments/0002-numpy-beach-renderer))*
 - A seamless loop without periodic noise: give every moving thing a whole number of cycles per loop, and let anything that cannot return to its start dissolve and be born again while it is nearly invisible. Verify by diffing every pair of neighbouring frames, the last against the first included. *([0002](experiments/0002-numpy-beach-renderer))*
 - Painted-looking cumulus clouds: fill a hand-drawn height envelope with blobs (metaball outline, flat base) and shade the small blobs one by one as spheres; thresholded noise reads as cotton wool. *([0002](experiments/0002-numpy-beach-renderer))*
-- When an AI agent builds something to match a reference image, the brief must say which region of the image it is and what it should look like; "clouds that drift" gets generic clouds. *([0002](experiments/0002-numpy-beach-renderer))*
+- Before building something to match a reference image, write down which region of the image it is and what it looks like there; "clouds that drift" gives generic clouds. *([0002](experiments/0002-numpy-beach-renderer))*
 
 - To match a reference colour, solve the albedo as target ÷ the light that pixel really gets; using the reference colour as the albedo is right only where the light is 1. *([0002](experiments/0002-numpy-beach-renderer))*
 - When shaded surfaces need an albedo far more saturated than lit ones to match a reference, the light is wrong (missing bounce, sky too blue), not the material; fix the light or the colours break at other hours. *([0002](experiments/0002-numpy-beach-renderer))*
@@ -54,7 +54,7 @@ code had been copied into 0001; its measurements and method are in the git histo
 - A plucked string as a sum of decaying harmonics (modal synthesis) is exactly in tune and one array expression per note; a Karplus-Strong delay line of a whole number of samples is up to 10 cents off in a ukulele's top octave. *([0002](experiments/0002-numpy-beach-renderer))*
 - What sounds "electronic": a lead made of clean exact harmonics, a regular vibrato, a sine falling in pitch for a thump (that is a drum machine's kick). Struck instruments synthesise more convincingly: a marimba bar is partials at 1 : 4 : 10 with the upper two gone in hundredths of a second, plus a few milliseconds of noise for the mallet. *([0002](experiments/0002-numpy-beach-renderer))*
 - Browser: loop sound with a Web Audio `AudioBufferSourceNode` (`loop = true`), not `<audio loop>`, which leaves a gap at the seam of an mp3; let the audio clock drive the frames. *([0002](experiments/0002-numpy-beach-renderer))*
-- An agent cannot hear: it can verify length, seam, pitch and level by numbers, and must say that timbre and taste were not checked. Three arrangements were needed, each corrected by one sentence from the listener. *([0002](experiments/0002-numpy-beach-renderer))*
+- Numbers can verify a sound's length, seam, pitch and level, not its timbre or whether it pleases: have someone listen early. Three arrangements were needed, each corrected by one sentence from the listener. *([0002](experiments/0002-numpy-beach-renderer))*
 - Fitting a recorded track to a loop: choose a tempo at which whole bars fill the loop (72 beats a minute: 18 bars in 4/4 are 60 s), and hide bars that break the chord cycle where the track is quiet; no stretching needed. *([0003](experiments/0003-rainy-room))*
 
 ## Backend

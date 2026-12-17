@@ -7,7 +7,7 @@ For whoever resumes this experiment. Process details: what was studied, decision
 A public Instagram post (pixel-art, creative coding, Python):
 https://www.instagram.com/p/Dgpy4mHB_lf/ — a country station waiting room in Japan over one day. Its
 caption: every pixel is computed by a tiny 3D renderer of about 1000 lines of Python, the code scrolls
-underneath while it plays, and it was made by an AI model aiming at a generated reference image.
+underneath while it plays, and it was built toward a reference image.
 
 Only the method is taken from it. The scene, script and reference image here are our own.
 
@@ -64,30 +64,23 @@ that come on; pixel-level animation for thatch, waves, the drink.
 
 ## Plan (agreed with the user, 2026-12-13)
 
-Every agent working on this experiment reads this section first. It is the contract between them.
+Read this section first: it is the contract between the parts.
 
 ### Phases
 
-One agent at a time, so the user can look at each result and stop at any point (token budget). All agents
-run on Claude Fable 5.2; the coordinator writes the briefs, reads the reports and the rendered images.
+One phase at a time, so the user can look at each result and stop at any point.
 
-| Phase | Agent | Delivers | Done when |
-|---|---|---|---|
-| 0. Environment | coordinator | `pyproject.toml`, `uv.lock`, `.python-version`; Python conventions in the repo `CLAUDE.md` | `uv run` works |
-| 1. Core and sky | 1 | camera, G-buffer, shapes, lighting, shadows, clock with sky colours, clouds, sun, moon and stars (`objects/sky.py`), `tools/shot.py`, the web viewer | a test scene (floor, one post, one card) renders, compares with the reference and shows in the viewer |
-| 2. Veranda | 1 | floor, posts, beams, railing, thatched roof edge | lines up with `afternoon.png` at 15:00 |
-| 3. Palm and shrubs | 1 | palm (settled method below), shrubs | same |
-| 4. Shore and sea | 1 | sand, sea, waves, shoreline | same |
-| 5. Table, drink, lantern, boats | 1 | the small things | same |
-| 6. Integration | 1 | the day's timeline, sea reflections, dot-matrix post-process | the whole loop plays in the viewer |
-| Later | | mp4 export, code panel | not scheduled |
-| Review | `lab-checker` | report | at the end of phase 1, after phase 5, after phase 6 |
-
-Keeping the cost down (agreed with the user):
-- Each brief allows at most two render-look-change rounds; what is still off goes in the report.
-- Agents look at crops of their own object and one side-by-side image, not full-size frames.
-- The coordinator looks at one side-by-side image per object.
-- A palm demo by one agent used about 78k tokens in 10 tool calls; real objects will cost more.
+| Phase | Delivers | Done when |
+|---|---|---|
+| 0. Environment | `pyproject.toml`, `uv.lock`, `.python-version`; Python conventions | `uv run` works |
+| 1. Core and sky | camera, G-buffer, shapes, lighting, shadows, clock with sky colours, clouds, sun, moon and stars (`objects/sky.py`), `tools/shot.py`, the web viewer | a test scene (floor, one post, one card) renders, compares with the reference and shows in the viewer |
+| 2. Veranda | floor, posts, beams, railing, thatched roof edge | lines up with `afternoon.png` at 15:00 |
+| 3. Palm and shrubs | palm (settled method below), shrubs | same |
+| 4. Shore and sea | sand, sea, waves, shoreline | same |
+| 5. Table, drink, lantern, boats | the small things | same |
+| 6. Integration | the day's timeline, sea reflections, dot-matrix post-process | the whole loop plays in the viewer |
+| Later | mp4 export, code panel | not scheduled |
+| Review | findings | at the end of phase 1, after phase 5, after phase 6 |
 
 ### Fixed decisions
 
@@ -112,10 +105,10 @@ experiments/0002-numpy-beach-renderer/
     gbuffer.py              the precomputed G-buffer
     clock.py                time -> sun, moon, sky colours, wind, events
     lighting.py             per-frame light and shadows
-    scene.py                the list of objects (coordinator only)
+    scene.py                the list of objects
     render.py               frame(t) -> image
     post.py                 tone map, dot matrix
-    objects/                one file per object, each owned by one agent
+    objects/                one file per object
       sky.py  veranda.py  palm.py  shore.py  table.py  lantern.py  boats.py
   tools/
     shot.py                 render chosen times; compare with a reference; one object only; debug views
@@ -125,11 +118,11 @@ experiments/0002-numpy-beach-renderer/
   out/                      rendered images (git-ignored)
 ```
 
-Ownership, so that parallel agents never collide:
-- Everything in `beach/` except `objects/`, and `tools/`, `viewer/`, belong to the core agent. Object agents do
-  not edit them; a missing core feature goes in the report and the coordinator decides.
-- `beach/objects/<name>.py` belongs to the one agent building that object.
-- `beach/scene.py` is edited only by the coordinator, who registers an object once it is accepted.
+What belongs where:
+- Everything in `beach/` except `objects/`, and `tools/`, `viewer/`, is the core. Building an object does not
+  change it; a missing core feature is a decision of its own.
+- `beach/objects/<name>.py` holds everything about one object.
+- `beach/scene.py` registers an object once it is accepted.
 
 ### The object contract
 
@@ -196,7 +189,7 @@ Sun, wind and events all come from one place, so every object is in step.
 - Shadows: one ray per pixel per light; each shape first culls the pixels it cannot block by its screen
   rectangle or bounding box (the palm demo showed this keeps 240 cards at about 0.12 s per frame).
 
-### Tools (the core agent delivers these first)
+### Tools (built first, with the core)
 
 ```sh
 uv run python -m tools.shot --at 15:00                     # whole scene
@@ -221,21 +214,21 @@ frontends. No framework, no build step. It shows the frames in `out/frames/`:
 - frames shown with nearest-neighbour scaling (`image-rendering: pixelated`); 6x is the target size, the
   viewer's default is "fit" (see Phase 1).
 
-### Briefs and acceptance (every object agent)
+### Acceptance (every object)
 
-A brief names the files the agent owns and the files it must not touch, the region of the reference image the
-object occupies, the wind, clock and events it uses, and any method already settled (the palm: see below).
+Settled before an object is built: the region of the reference image it occupies, the wind, clock and events it
+uses, and any method already chosen (the palm: see below).
 
 Acceptance:
 1. At 15:00, side by side with `afternoon.png`, position and size line up.
 2. At 07:00, 18:30 and 22:00, light and shadow are plausible.
 3. Moving parts loop without a visible seam (short frame range in the viewer).
 4. The object adds no more than 0.1 s per frame.
-5. The report includes rendered images, what the agent changed after looking at them, and what is still off.
+5. What is still off is written down.
 
 ### Settled methods
 
-- **Palm** (from a demo by a Fable 5.2 agent, 2026-12-13, which the user accepted; the demo itself was
+- **Palm** (from a demo of 2026-12-13, which the user accepted; the demo itself was
   deleted): each frond is an arched rib cut into segments; each segment is two cards tilted down either side of
   the rib like a roof, so the leaflets hang. One mask per frond side: leaflets slanting toward the tip and
   tapering, plus the rib. Wind changes only the card geometry: the whole frond swings from its base sideways and
@@ -270,7 +263,7 @@ Acceptance:
   with a point light, an emissive and a glass sphere). Remove it from `scene.py` when real objects arrive.
 - `tools/calibrate.py` (added): solves and checks the camera calibration.
 
-### Conventions every object agent needs
+### Conventions every object needs
 
 - **Axes**: `+x` = north = screen right, `+y` = up, `+z` = west = away from the camera, out to sea. Metres.
   Left-handed (x right, y up, z forward). The veranda floor is `y = 0`, the camera is at `(0, 1.101, 0)`.
@@ -296,7 +289,7 @@ Acceptance:
   43 cycles per loop (8.6 s, 3.2 s, 1.4 s) that travel downwind.
 - **Events** (`s.events`): `sailboat` and `ferry` are progress 0..1 inside their windows (12:30–16:30,
   17:45–22:45) and `None` outside; `lantern` is brightness 0..1 (up 17:30–18:18, down 05:30–06:18). The
-  windows are constants in `config.py`; ask the coordinator to change them.
+  windows are constants in `config.py`.
 
 ### Decisions and why
 
@@ -317,8 +310,8 @@ Acceptance:
   3.5° high gets 6 % of the light and shadows on it vanish; the reference sunset shows clear long shadows.
 - **Sky gradient belongs to the core** (`lighting.sky_gradient`), because water and glass reflect it and
   `--only` needs a background. `objects/sky.py` paints sun, moon, stars and clouds over it.
-- **Clouds, redone by the coordinator at the user's request ("make it look like the pictures").** The
-  worker's version (two layers of thresholded fbm noise) read as soft blobs: no cumulus shape, spread evenly
+- **Clouds, redone at the user's request ("make it look like the pictures").** The
+  first version (two layers of thresholded fbm noise) read as soft blobs: no cumulus shape, spread evenly
   over the sky, ring-shaped holes, purple mornings. What worked, in the order it was found:
   - *Lay the clouds out from the references*, which agree with each other: positions and sizes measured on
     `afternoon.png` and written as a table (`CLOUDS`: azimuth, base elevation, width, height). A big cumulus
@@ -429,7 +422,7 @@ without a key light. The user asked for it to stay. Now it fades in near the top
 - Water is a placeholder: flat mirror of the plain sky gradient by Fresnel, plus a small sun / moon glint.
   No clouds, sun disc or boats in it. Phase 6.
 - Shadows are hard-edged; no ambient occlusion: under the roof the sky light is not blocked, so the veranda
-  will be brighter than it should unless the roof agent or phase 6 adds a factor.
+  will be brighter than it should unless the roof or phase 6 adds a factor.
 - The viewer: the user has played the loop in a browser. Its scale defaults to "fit" (asked for by the user:
   6x did not fit a laptop screen): the largest whole multiple that fits the window, counting both images
   when side by side, recomputed on resize; below 1x it shrinks smoothly. The changes made after the second
@@ -452,7 +445,7 @@ without a key light. The user asked for it to stay. Now it fades in near the top
 
 ### After phase 6 (2026-12-15): the ship, and sound
 
-Done by the coordinator in the main session, at the user's request; not reviewed by `lab-checker`.
+Done at the user's request, without a separate review.
 
 ### The ferry became a cruise ship at anchor
 
@@ -507,7 +500,7 @@ The user found the glass too still (only a glint slid along it) and chose four o
 - **Seamless by construction**: every noise is filtered on the whole loop in the frequency domain (`rfft`,
   shape the spectrum, `irfft`), which makes it periodic, and every tone has a whole number of cycles in 60 s.
   The step across the seam is 0.015 of full scale, the largest step anywhere 0.55.
-- **Levels were set by numbers, not by ear** (the coordinator cannot listen): RMS per quarter second swings
+- **Levels were set by numbers, not by ear**: RMS per quarter second swings
   between 0.04 and 0.18 with the 5 s rhythm of the surf. Whoever listens should expect to retune the mix
   constants at the top of `tools/audio.py`.
 - **Music is the user's**: files in `audio/` (served at `/music/`). Their licence decides whether they are
@@ -519,8 +512,8 @@ The user found the glass too still (only a glint slid along it) and chose four o
   audio-clock-sync experiment recommends; without sound, or when the frames do not cover the whole loop, the
   picture keeps its own timer. Music of another length loops at its own length.
 - **Heard by the user in a browser (2026-12-15) and accepted as it is**: the sound plays and the mix needed
-  no change. The coordinator could not check it itself: the automation browser showed an error page for the
-  local HTTPS address, so only `node --check` and the server's answers (`/tracks.json`, the WAV, 404 for a
+  no change. An automated browser showed an error page for the local HTTPS
+  address, so only `node --check` and the server's answers (`/tracks.json`, the WAV, 404 for a
   `..` path) were verified by machine.
 
 ### Music: a synthesised ukulele and marimba (2026-12-15)
@@ -537,9 +530,9 @@ first (notes that ring past the end are added round to the beginning).
   4 ms thump for the finger. Exactly in tune (a delay line of a whole number of samples is not: up to 10
   cents off at the top of a ukulele), able to slide and waver in pitch (phase from the running sum of the
   bent frequency), and one NumPy expression per note. The whole loop takes about 3 s.
-- **Three arrangements, judged by the user's ear** (the coordinator cannot listen):
+- **Three arrangements, judged by the user's ear**:
   1. 96 bpm, 24 bars, a plain island strum and a tune of "short, short, long" in every bar. The user:
-     "no lightness in it". (The coordinator had already started on the second, in the wrong direction.)
+     "no lightness in it". (The second was already under way, in the wrong direction.)
   2. 80 bpm in 12/8, 20 bars, rolling picked chords and a long-breathed tune with slides, vibrato and a
      third below. Slower and more lyrical: the opposite of what was asked. Never heard; replaced.
   3. **Current**: 120 bpm, 30 bars, quavers swung to 0.62; the island strum with a muted "chuck" on beats
@@ -585,7 +578,7 @@ the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. F
 - Verified by `ffprobe` only (size, frame count, duration, codecs) and by looking at two composed stills
   (15:00, 18:30). The user watched the file and accepted it.
 
-## Open questions for the object agents and the coordinator
+## Open questions for the objects and the core
 
 - No supersampling yet. The palm notes ask for it on the palm's pixels only (one-pixel leaflets flicker).
   It would be a core change: cast k sub-rays for the pixels inside a shape's screen rectangle.
@@ -600,7 +593,7 @@ the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. F
 
 All of it is `beach/objects/veranda.py`; nothing else changed. 25 static shapes and one moving card.
 
-### Core changes made for it (coordinator)
+### Core changes made for it
 
 - **Warmer, stronger bounce light** (`clock.state_at`): `ambient_ground` takes 0.7 (was 0.35) of the sun on
   the ground, `ambient_sky` is 0.4 colour + 0.6 luma (was 0.6 + 0.4). The first veranda matched the
@@ -613,7 +606,7 @@ All of it is `beach/objects/veranda.py`; nothing else changed. 25 static shapes 
   about 0.6 of its strength.
 - `beach/scene.py`: `Veranda` registered, `Testbed` removed from the scene (the file stays as an example).
 - Whole loop with sky and veranda: frame 1799 to 0 changes 9 pixels by more than 10/255; about 24 ms a frame.
-- Review by `lab-checker` is not scheduled after this phase (Plan: after phases 1, 5 and 6).
+- No review is scheduled after this phase (Plan: after phases 1, 5 and 6).
 
 ### What is in it
 
@@ -669,7 +662,7 @@ surface gets at 15:00. The sun is then ahead and high, `(-0.08, 0.82, 0.57)`, so
 
 History: with the first core light (vertical faces got a blue (0.25, 0.30, 0.44), the roof underside a weak
 sand bounce) the same method gave `WOOD = (0.80, 0.215, 0.040)` and rafters above 1 in red, and at 07:00 the
-low orange sun made the wood neon orange, (245, 115, 35). The coordinator then changed `clock.py` (stronger
+low orange sun made the wood neon orange, (245, 115, 35). Then `clock.py` was changed (stronger
 bounce from sunlit ground, less blue sky light, a warm white morning sun) and the albedos were solved again:
 the values above, none over 1. One wood albedo does not fit everything: the deck is less red than the posts
 and the rafters paler, as sampled.
@@ -758,7 +751,7 @@ each) and 104 for the unseen canopy (13 fronds, 4 segments each; see "The unseen
 cards (one per leaf, five plants). A follow-up after the first review made the leaves brighter and more
 contrasted, the crown denser and added the canopy; the sections below describe the result.
 
-**The canopy was then removed by the coordinator** (see "The dapple on the deck" below): the palm now has
+**The canopy was then removed** (see "The dapple on the deck" below): the palm now has
 15 fronds and 148 cards and nothing else; wherever a line below speaks of the canopy, its cards, its cost or
 its travelling shade, it describes what was tried, not what is in the code.
 
@@ -774,10 +767,10 @@ y = -0.03 to -0.10 m. So the picture puts the sand about 0.1 m below the deck ne
 phase 4). The trunk goes on down to y = -1.6 m, and the edges were measured across a leaning trunk, so the
 radius is the half-width times the cosine of the lean.
 
-### Measured on the reference (refined from the brief)
+### Measured on the reference (refined from the first estimate)
 
 - Trunk edges by row (brown against the sea, per cent of the width): y 30 %: 82.2-84.6; 36: 84.0-86.7;
-  42: 85.7-88.9; 48: 87.3-90.8; 54: 88.6-92.8; at 60 % the left edge is 89.7 (the brief had 88.5) and the
+  42: 85.7-88.9; 48: 87.3-90.8; 54: 88.6-92.8; at 60 % the left edge is 89.7 (first estimate 88.5) and the
   right edge is behind the post; the foot's left edge is 90.4 at 67.6 %. The trunk is curved: nearly upright
   at the foot, 30 degrees off upright under the crown.
 - Fronds: each rib is a base, a point half-way and a tip read off a crop, plus a depth for the last two
@@ -837,7 +830,7 @@ shrubs): light about 1.0 to 1.1 where the sun comes through, about 0.43 in anoth
 - Shrubs: the left plants `(0.33, 0.35, 0.010)` with a pale sheen, the right ones `(0.80, 0.74, 0.12)`.
 - **Moonlight**: the first version turned leaf pixels blue-green at night in `paint()` (`moonlit()`). The
   core now has a night grade for everything (`config.NIGHT_TINT`, in `lighting.shade`), so that code and
-  both `paint()` methods were removed by the coordinator. Do not add a per-object night tint back.
+  both `paint()` methods were removed. Do not add a per-object night tint back.
 
 Sampled at 15:00, sRGB, darkest quarter / middle half / brightest quarter of the leaf pixels in each window:
 
@@ -889,10 +882,10 @@ the lantern's light, which is phase 5.
   frame. This is the shadow travelling, not the wind: with the canopy's sway set to 0 the numbers are the
   same. See the next section.
 
-### The dapple on the deck: an unseen canopy, tried and replaced (coordinator)
+### The dapple on the deck: an unseen canopy, tried and replaced
 
 `afternoon.png` shows broken palm shade all over the deck and the table. The palm on the right cannot cast
-it (see the next section), so the worker was asked for a second crown of real fronds above the top of the
+it (see the next section), so a second crown of real fronds was put above the top of the
 frame, casting shadows only. It was built (two crowns, 13 fronds, 104 cards, always at least 14 px above the
 frame, about 18 ms a frame) and removed again, for reasons worth keeping:
 
@@ -937,7 +930,7 @@ Shadow rays from a grid on the deck (y = 0) and on a sand plane at y = -0.13 m, 
 At 15:00 the shadow is on the sand beyond the railing, right of centre, 2 to 4 m short of the deck (the deck
 ends at z = 4.28). The dapple all over the reference's deck and table cannot come from this palm with this
 sun: the sun is ahead and 55 degrees up, and the crown is 4.7 m beyond the deck's edge and 2.3 m above it.
-The geometry was not bent for it. Ways to get it, for the coordinator: a second palm behind or above the
+The geometry was not bent for it. Ways to get it: a second palm behind or above the
 camera that is never seen (only its shadow), or a dappled light pattern on the deck in phase 6.
 
 ### Looked at, and changed (three rounds)
@@ -1012,10 +1005,10 @@ All of it is `beach/objects/shore.py`; nothing else changed. Three static shapes
 `face`, `sea`), no moving shapes, no lights; everything that moves is done in `paint()`.
 
 
-### Decisions taken by the coordinator after it
+### Decisions taken after it
 
-- **The sea stays a white diffuse plane painted by `shore.paint()`**, not `kind="water"` (the worker's
-  reason below: a white surface is a probe for the light on the water, shadows and night grade included).
+- **The sea stays a white diffuse plane painted by `shore.paint()`**, not `kind="water"` (the
+  reason, also below: a white surface is a probe for the light on the water, shadows and night grade included).
   The Plan's `Material(kind="water")` and `lighting._water` are therefore unused; phase 6 adds the
   reflections in `shore.py`, where the mirror direction and Fresnel already are.
 - **`Material.shadowed`** (new in the core: `types.py`, `gbuffer.py`, `lighting.shade`): how much of a shadow
@@ -1208,7 +1201,7 @@ asked: a redder bounce would make the roof's underside redder.
   directions and Fresnel are in `_Field` (`mirror_low`, `mirror_high`, `fresnel`).
 - The sparkles are single white pixels; the reference has soft glitter on the right, where its sun is (the
   renderer's 15:00 sun is slightly left, see phase 2).
-- (Superseded: the sea now shows a fifth of a cast shadow, `SEA_SHADOW`, see the coordinator's decisions
+- (Superseded: the sea now shows a fifth of a cast shadow, `SEA_SHADOW`, see the decisions
   above.) Shadows on the sea are as dark as on the sand (the body term loses all its direct light); on real water a
   shadow hardly shows. At 07:00 the palm's shadow lies clearly across the water.
 - The waves do not answer the wind, and the swell streaks are not the same crests as the breakers.
@@ -1242,9 +1235,9 @@ drink), `beach/objects/lantern.py` (`Lantern`: 17 moving shapes, the flame an 18
 lights), `beach/objects/boats.py` (`Boats`: no shapes, both boats are drawn in `paint()`).
 
 
-### Decisions taken by the coordinator after it
+### Decisions taken after it
 
-- The worker's four departures from the brief are accepted: the table top's own shadow arithmetic
+- Four departures from the plan are accepted: the table top's own shadow arithmetic
   (`shadowed=0.0` and `paint()`), the fill light beside the flame, the dusk factor on the lantern's light, and
   the boats painted with coverage instead of being shapes.
 - **Night under the lantern** (core, `lighting.shade`): at 22:00 the veranda came out pink-mauve and low in
@@ -1264,7 +1257,7 @@ lights), `beach/objects/boats.py` (`Boats`: no shapes, both boats are drawn in `
   `lantern.py` (the drink scatters the lantern's light) and builds one cached `Veranda` for the roof's shapes;
   `boats.py` takes `SEA_LEVEL` from `shore.py`. They are read-only and one-way; moving them to `config.py` is
   the tidy alternative if more objects need them.
-- **Second review (`lab-checker`, phases 2 to 5): no must-fix.** Fixed from it: the morning sun switched on
+- **Second review (phases 2 to 5): no must-fix.** Fixed from it: the morning sun switched on
   at 0.018 instead of 0, because its ramp began at -2° while `directional_lights` only counts the sun above
   about -1.15° (829 pixels changed in that frame; the ramp now begins at -1°); the README's `--only testbed`;
   stale lines in these notes, marked "superseded" where they stand. Not done, noted for whoever wants the
@@ -1274,11 +1267,11 @@ lights), `beach/objects/boats.py` (`Boats`: no shapes, both boats are drawn in `
 - Left as they are: the ferry at 22:00 is at 12 % of the width, not at 29 % as in `night.png`; the table top
   is mostly in shade at 15:00; the lantern's fade-out at dawn takes 0.7 s.
 
-### Measured on the references (refined from the brief)
+### Measured on the references (refined from the first estimate)
 
 Per cent of the image, on `afternoon.png` unless said otherwise.
 
-| What | Brief | Measured |
+| What | First estimate | Measured |
 |---|---|---|
 | table top, back edge | y 73, x 35.5–64.5 | y 73.2, x 35.6–64.4 |
 | table top, front edge | y 83, x 30.5–69.5 | y 82.7, x 30.3–69.7 |
@@ -1518,7 +1511,7 @@ scattered and transmitted sun.
   a dapple that knows the table.
 - **Back legs' feet at 97.2 %** against 95.8 %: the legs are inset 0.03 m from the back edge; to stand at
   95.8 % they would have to stand behind it.
-- (Superseded: `Material.lamplit`, sand now (78,69,83); see the coordinator's decisions above.)
+- (Superseded: `Material.lamplit`, sand now (78,69,83); see the decisions above.)
   **The sand beyond the railing is warm at night**, (127,88,95) against (82,75,87): the lantern is 3.5 m
   from it and inverse-square falloff cannot be bright on the deck 2 m away and dark there.
 - (Superseded: the lamp adaptation, `LAMP_DROWNS`; the 22:00 column of the table above predates it too.)
@@ -1567,17 +1560,16 @@ viewer's "Dots" box show it. Nothing else changed. Images: `out/shots/phase6_183
 `phase6_1836_dots.png`.
 
 
-### Decisions taken by the coordinator after it
+### Decisions taken after it
 
 - **The moon stands 2.8° right of centre at 22:00** (`config.MOON_KEYS`, was 0°): at the centre its path on
   the sea ran behind the drink; `night.png` has the path at about 55 % of the width.
-- Accepted as built, with what the worker lists under "still off". Not reviewed by `lab-checker` (the user
-  asked to stop spending tokens); checked by the coordinator only as far as: `frame(1.0) == frame(0.0)`,
+- Accepted as built, with what is listed under "still off". No separate review; checked only as far as: `frame(1.0) == frame(0.0)`,
   frame 1799 to 0 changes 393 pixels by more than 10/255 against 422 for the step after it, and one look at
   15:00, 18:36 and 22:00 beside the three references.
 - The viewer's "Dots" toggle has not been used in a browser by anyone yet.
 - `tools.frames --dots` for a whole loop writes about 1.5 GB; a range whose two ends round to the same
-  frame renders the whole loop (the worker ran into it).
+  frame renders the whole loop.
 
 ### Measured on the references
 
@@ -1779,7 +1771,7 @@ showing through the gaps.
   mean linear luminance over plain is 0.85 / 0.76 / 0.87 / 1.02 at 07:00 / 15:00 / 18:36 / 22:00, against
   `dot_matrix`'s 0.88 / 0.79 / 0.88 / 1.00.
 - Disabled (greyed, with a tooltip) when the scale is not whole or under 3: at 2x the four pixels of a cell
-  are all at the same distance from its centre, so there is no dot to draw. The brief said to disable it at
+  are all at the same distance from its centre, so there is no dot to draw. The plan was to disable it at
   fractional and 1x scale; 2x is disabled too for that reason. "fit" gives a whole scale whenever it is 1 or more.
 - **Not run in a browser.** `node --check viewer/viewer.js` passes and the page, script and stylesheet were
   fetched from the server on port 30002; the toggle itself and playback at 30 fps with it on were not
@@ -1844,10 +1836,10 @@ showing through the gaps.
 
 ## Reference images
 
-- `reference/afternoon.png`: main reference, made by the user with ChatGPT. Differs from the prompt in three
+- `reference/afternoon.png`: main reference, provided by the user. Differs from the script in three
   accepted ways: the candle is lit (the renderer decides when it is), shrubs either side (kept: more things
   for the wind), no broad roof shadow on the veranda (the renderer computes it).
-- `reference/sunset.png`, `reference/night.png`: made in the same conversation. All three are about
+- `reference/sunset.png`, `reference/night.png`: made together with it. All three are about
   1672x941 with the horizon at about 44 %. Sunset and night share one composition almost exactly; against the
   afternoon image the table is a little smaller and further back. Geometry follows `afternoon.png`; the other
   two are colour targets.

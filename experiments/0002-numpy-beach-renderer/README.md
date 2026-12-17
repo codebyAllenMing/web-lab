@@ -3,7 +3,7 @@ title: numpy-beach-renderer
 date: 2026-12-12
 tags: [python, numpy, rendering, animation]
 status: done
-summary: A fixed camera lets pure NumPy render a lit, animated 3D scene at 320x180 in 0.16 s a frame, and an image built by AI agents matches a reference only when every part is measured on it and every colour compared by number.
+summary: A fixed camera lets pure NumPy render a lit, animated 3D scene at 320x180 in 0.16 s a frame, and a render matches a reference image only when every part is measured on it and every colour compared by number.
 ---
 
 ## Goal
@@ -12,7 +12,7 @@ Write a tiny 3D renderer in plain Python and NumPy, in the manner reverse-engine
 creative-coding piece: a fixed camera, geometry ray-cast once into per-pixel buffers, and only the light
 recomputed every frame. The scene is our own: the veranda of a beach hut looking out to sea, from morning to
 night, with a sea breeze moving the palm, the thatch, the lantern and the clouds, and boats crossing the
-horizon. A generated reference image (`reference/`) is the target the renderer aims at.
+horizon. A reference image (`reference/`) is the target the renderer aims at.
 
 ## How to run
 
@@ -63,7 +63,7 @@ What was learned beyond the renderer:
 
 - **Matching a reference is measuring, not describing.** Every part that was accepted first time was laid
   out from positions measured on the reference and coloured by sampling reference and render at the same
-  points; the one part briefed by description ("clouds that drift") was rejected and redone. An albedo is the
+  points; the one part built from a description ("clouds that drift") was rejected and redone. An albedo is the
   target colour divided by the light the pixel really gets, not the target colour.
 - **Wrong colour is often wrong light.** Neon wood in the morning, a pink veranda at night and a sand that
   glowed by the lantern were all fixed in the lighting (bounce light, a night grade, a lamp adaptation), not
@@ -73,13 +73,11 @@ What was learned beyond the renderer:
   the ship lies at anchor; each still follows the one clock.
 - **A seamless loop is checked, not assumed.** Whole cycles per loop for everything that moves, and a diff
   of every neighbouring pair of the 1800 frames, found each of the jumps that were made along the way.
-- **Agents, one object each.** A contract for objects, one file per object and one agent at a time made six
-  phases possible with a review after the first and the fifth. What the coordinator could not perceive
-  (sound) it could only check by numbers, and said so; the user's ear decided.
+- **One object at a time.** A contract for objects and one file per object made six phases possible, with a
+  review after the first and the fifth. Numbers can check a sound's length, seam and level; the ear decided
+  the rest.
 
-How the picture is computed, how the project was built and which AI models did which part is told for a
-reader in `MAKING-OF.md` (code and notes by Claude Fable 5.2 and Claude Opus 5.5 in Claude Code, directed and
-judged by a person). What is still off against the references is listed phase by phase in `NOTES.md`. Not done: a last review of
+How the picture is computed and how the project was built is told for a reader in `MAKING-OF.md`. What is still off against the references is listed phase by phase in `NOTES.md`. Not done: a last review of
 phase 6, the sound and the export.
 
 ## Status

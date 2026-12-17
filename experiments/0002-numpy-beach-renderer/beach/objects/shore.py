@@ -35,7 +35,7 @@ from beach.noise import fbm, smoothstep, value_noise
 from beach.shapes import Box, Plane, rot_x
 from beach.types import BaseObject, Frame, Material, State
 
-# --- Levels (for other objects too; the coordinator may move these to config.py) --------------------
+# --- Levels (for other objects too; these could move to config.py) ----------------------------------
 # The sand is nearly level from the deck to a ridge and then slopes down into the sea. The palm's
 # foot (z = 8.0, y = -0.13) and the shrubs' roots (z = 5.0 .. 5.2, y = -0.03 .. -0.10) lie on it.
 RIDGE_Z = 8.0            # where the berm ends and the beach face begins

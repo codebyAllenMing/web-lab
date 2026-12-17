@@ -1,6 +1,6 @@
 """The list of objects in the scene, in paint order (the sky first).
 
-Edited only by the coordinator, who registers an object once it is accepted.
+An object is registered here once it is accepted.
 objects/testbed.py (the phase 1 test scene) is no longer registered; it stays as a small example of
 every part of the object contract.
 """

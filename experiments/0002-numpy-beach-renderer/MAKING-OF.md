@@ -1,9 +1,8 @@
 # How this was made
 
 A one-minute loop of a beach hut's veranda from morning to night, in which every pixel and every sound
-sample is computed by Python and NumPy. This page explains how the picture is produced, how the project
-was built, and which AI models did which part. `README.md` says how to run it; `NOTES.md` is the full
-working record.
+sample is computed by Python and NumPy. This page explains how the picture is produced and how the project
+was built. `README.md` says how to run it; `NOTES.md` is the full working record.
 
 ## How the picture is computed
 
@@ -50,8 +49,8 @@ The idea comes from a public creative-coding post: a pixel-art room over one day
 thousand lines of Python, with its own code scrolling underneath. Only the method was taken from it. The
 scene, the script and the three reference images are this project's own.
 
-- **Reference images first.** Three pictures of the scene (afternoon, sunset, night) were generated and
-  became the target. Everything was then measured against them: positions in per cent of the image,
+- **Reference images first.** Three pictures of the scene (afternoon, sunset, night) came before any
+  code and became the target. They are not part of the output: no pixel of the loop comes from them. Everything was then measured against them: positions in per cent of the image,
   colours sampled at the same points in the reference and in the render.
 - **A plan with a contract.** One file per object (sky, veranda, palm, shore, table, lantern, boats), all
   implementing the same four methods, on top of a shared core. This let the work be done in six phases,
@@ -64,33 +63,10 @@ scene, the script and the three reference images are this project's own.
   not the wood), a real tree's shadow racing across the floor (replaced by a slow pattern), a veranda that
   turned pink at night (cold light under warm light).
 
-## Who did what
-
-**The person** chose the idea, the scene and the script, made the reference images, set the plan's
-limits, and judged every result: rejected the first clouds, asked for the ship to be recognisable and to
-smoke, for the drink to move, for the music to be lighter and for its lead instrument to be changed. The
-sound was judged entirely by ear, which no model here could do.
-
-**AI models wrote all of the code and the notes**, working in Claude Code (Anthropic's coding tool):
-
-| Role | Model | Did |
-|---|---|---|
-| Coordinator, first part | Claude Opus 5.5 | The environment, the plan's briefs, the first review loop, and a first rewrite of the clouds |
-| Coordinator, from the clouds on | Claude Fable 5.2 | The clouds as they are now, every later change to the core's lighting, the ship, the sound, the drink's motion, the export, and all briefs and reviews of the workers' results |
-| Workers, one per phase | Claude Fable 5.2 | The core and the sky's first version, the veranda, the palm and shrubs, the shore and sea, the table, drink, lantern and boats, the reflections and the dot matrix |
-| Checker, three reviews | not recorded | Read-only reviews after phases 1 and 5; found, among others, two jumps in the animation |
-
-The checker's model was not set when it was dispatched and was not written down, so it is not claimed
-here. The six worker runs used roughly 1.5 million tokens between them; the coordinator's own use was not
-measured.
-
-**The reference images** were generated with ChatGPT's image tool. They are the target the renderer aims
-at and are not part of the output: no pixel of the loop comes from them.
-
 ## What to keep in mind when reading the result
 
 - The code panel in the exported video shows real source, the function most at work at each hour of the
   scene, but the bar moving down the lines is staging: every frame runs all of it.
 - The picture is judged at about nine tenths of the way to the references; each phase's section in
   `NOTES.md` lists what is still off.
-- The last phase, the sound and the export were not reviewed by the checker.
+- The last phase, the sound and the export did not get a separate review.
