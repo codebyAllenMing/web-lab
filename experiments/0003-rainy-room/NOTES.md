@@ -24,13 +24,13 @@ For whoever resumes this experiment.
 ## Order of work
 
 1. Blockout: walls, window, bed, desk as plain boxes, with occlusion and one passing car. Stills only.
-   **Stop here for the user to judge the camera.**
+   **Stop here to judge the camera.**
 2. A reference image is made from that render: same camera, with the detail filled in.
 3. Enrich the scene toward it, then the animation, then the viewer.
 
 In 0002 the images came first and the camera had to be solved back from them.
 
-## Scene and script (agreed with the user, 2026-12-16)
+## Scene and script (settled 2026-12-16)
 
 A rainy morning, about half past five, not yet light. The room of a young woman who draws; nobody is in it,
 only traces: the quilt folded back, the desk lamp still on.
@@ -38,7 +38,7 @@ only traces: the quilt folded back, the desk lamp still on.
 - Camera: the near right corner, looking diagonally at the far left corner. Window in the left wall with the
   desk and its chair under it; the bed along the far wall, head toward the corner, its foot cut by the right edge;
   a low bookcase in the corner between them. The far wall above the bed stays mostly empty: it is the stage for
-  the light. (Rearranged by the user on seeing the blockout. First agreed: window in the far wall, bed along the
+  the light. (Rearranged after seeing the blockout. First plan: window in the far wall, bed along the
   left wall, a tall bookshelf on the right and the desk's corner in the foreground.) Ground floor, so headlights come in slightly from below.
 - Desk: steaming hot chocolate, a small cake with one candle, lamp. Rug in the foreground: a sketchbook open on a
   half-finished drawing of the toy rabbit, coloured pencils. Bed: quilt, cushions, the toy rabbit in a small party hat. Also a
@@ -74,13 +74,13 @@ file. The renderer must run without that folder and simply leave them out.
 
 ## Blockout (2026-12-16)
 
-Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1080x1350 export crops 2 rows).
+Picture size: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1080x1350 export crops 2 rows).
 
 - From 0002, trimmed: `camera.py`, the slab test of `shapes.py`, `tone_map` and `enlarge` of `post.py`,
   `.python-version`. The light is new.
 - Camera: (2.95, 1.45, 0.15), yaw -36, 56 degrees wide, eye level at 37 % by lens shift. Higher values give the
   ceiling too much of the picture.
-- Window (the user found the first, a plain cross in the far wall, ugly): now in the left wall, two casements of
+- Window (the first, a plain cross in the far wall, was ugly): now in the left wall, two casements of
   three panes, a casing, a sill. The street runs along the left wall, 5.2 m out.
 - 3x3 rays per pixel, averaged before the tone map; one ray left the window's thin edges as broken bright dashes.
 - Static light (occlusion, sky through the window as 25 small lamps) takes about 55 s once at 3x3 rays (5 s at
@@ -91,9 +91,9 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
   away from the camera (street z rising) the patch grows and moves right along the far wall and touches the
   ceiling by z = -2.
 - The bounce lamp near the ceiling made a hot spot there; a larger softening term (`r2 + 0.9`) calmed it.
-- Camera and arrangement accepted by the user on 2026-12-16: do not move them any more, the reference image is made
+- Camera and arrangement are final since 2026-12-16: do not move them any more, the reference image is made
   from this render.
-- The open sketchbook and the pencils lie on the round rug in the foreground (the user's decision): on the desk,
+- The open sketchbook and the pencils lie on the round rug in the foreground on purpose: on the desk,
   2.5 to 3 m away, a pixel is about 1 cm and the drawing would have been 25 pixels wide; here it is about 65.
   Cake and cup stay on the desk.
 
@@ -141,34 +141,34 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
   their pictures they show a plain evening sky and blank paper. The frame is about
   14x18 pixels: a face reads by its large shapes (hair, scarf), handwriting on it does not.
 - Sound (`tools/audio.py`): noise shaped on the whole loop, so it has no seam; tyre hiss, spray and engine follow
-  each car's distance and speed. Checked by numbers only; the user's ear decides.
+  each car's distance and speed. Checked by numbers only; the ear decides.
 
 ## Second room (2026-12-17)
 
-The user decided to redo the room inside this experiment: new camera, new layout, all objects new. Until the camera
+The room was redone inside this experiment: new camera, new layout, all objects new. Until the camera
 is accepted the first version stays untouched in `room/`; the new one is `tools/blockout.py`, which uses only its
 tools (shapes, camera, tone map).
 
-- The first try followed the user's reference picture only loosely and was rejected. The second reads every place off
+- The first try followed the reference picture only loosely and was rejected. The second reads every place off
   it: the camera from the rim of a round table and the window sill, then `on(u, v, y)` and `deep(u, v, d)` turn a
   point of the picture into a place in the room. The picture itself is private (`private/room-ref.png`).
 - 9:16 (270x480). Window opposite the camera, upstairs, dusk over a city. Desk and instant photos on the left, bed
   under the window, sofa on the right, round table in the middle, a second desk with a sketchbook as foreground.
 - Camera (1.64, 1.40, 0.10), yaw -6, 58.5 degrees wide, eye level at 39 %; ceiling at 3.4 m.
 - Many small lamps: six with shadow rays, the string lights as lamps without shadows. About 50 s at 3x3 rays.
-- No writing in the picture (the user's decision), a heart as the neon sign; but the book in front has a real title,
-  chosen by the user, on a cover of our own design. Its two fonts are those of macOS.
-- Camera and layout accepted by the user on 2026-12-17: do not move them any more.
-- A white cat lies on the floor beside the round table, after a photo given by the user. Pink bedding with a rabbit and
-  a round white bird: the user showed a product with licensed characters, the ones here are drawn by us in that mood.
+- No writing in the picture (on purpose), a heart as the neon sign; but the book in front has a real title
+  on a cover of our own design. Its two fonts are those of macOS.
+- Camera and layout are final since 2026-12-17: do not move them any more.
+- A white cat lies on the floor beside the round table, after a photo. Pink bedding with a rabbit and
+  a round white bird: the model was a product with licensed characters, the ones here are our own drawings in that mood.
   The drawings on top of the bed are 2.6 times as long as wide, because the camera sees it at 14 degrees.
 - A handwritten letter on the sketchbook and its envelope: the writing is made of strokes that say nothing.
-- Neatly folded clothes on the bed (the user's wish).
+- Neatly folded clothes on the bed.
 - It is `room/` since the camera was accepted; the first room is in the git history (up to commit 57a33ea).
 
 ## A day in a minute (2026-12-17)
 
-The user replaced the passing cars as leading light by the course of a day: dusk, blue hour, a rainy night, sunrise,
+The course of a day replaced the passing cars as leading light: dusk, blue hour, a rainy night, sunrise,
 day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the sun reaches it.
 
 - `room/day.py` is the script: looks of the sky, course of the sun, when each lamp burns, rain, poses of the cat.
@@ -185,17 +185,17 @@ day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the s
   Random numbers belong to the camera's rays, not to the layer, so the grain does not change between poses.
 - The cache key covers the files that shape the room, not `cat.py`: after changing `cat.shape`, delete `out/cache/`.
   Rendering with another `--samples` deletes the cache too.
-- The steam over the hot chocolate stays all day although nobody is there to make it: the user wants it.
+- The steam over the hot chocolate stays all day although nobody is there to make it: on purpose.
 - Marks pressed into the sketchbook (`Renderer.marks`, optional, from `private/`): light and shade of a groove, 5 % strong,
   24 % for the few seconds in which everybody watches the cat wake up.
-- A small toy owl beside the laptop, our own design, chosen by the user out of three: round, brown, asleep, a pink ribbon.
+- A small toy owl beside the laptop, our own design, chosen out of three: round, brown, asleep, a pink ribbon.
 - The city needs walls, edges and panes of its own by day (`City._walls`): at night the lit windows alone carry it, and
   without them the houses were flat patches of colour.
 - One of the instant prints on the wall is optional too (`private/print.png`); without it the print is drawn like the rest.
 - The room's rays for corner light are too few for the contact shadow of the cup; it is painted into the desk's colour.
-- Sound: levels were set by numbers only; the user's ear decides.
+- Sound: levels were set by numbers only; the ear decides.
 - Music: two tunes synthesised here were not liked, and a folk band was too busy for the room. `tools/music.py` fits a
-  recorded lo-fi track of the user's own choice (`private/music.mp3`, not in the repository) to the loop. At 72 beats a minute
+  recorded lo-fi track (`private/music.mp3`, not in the repository) to the loop. At 72 beats a minute
   18 bars are exactly 60 s, so nothing is stretched. Its chords go round in four bars and 18 is not a multiple of four: the
   two bars that do not fit are hidden where the track's own ending dies away in the rainy night. Tempo, bar lines and
   like bars were found from onsets and chroma with NumPy.

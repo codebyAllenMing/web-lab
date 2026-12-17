@@ -48,7 +48,7 @@ LINE = 22                    # pixels per line of code
 MARK_ROW = 9                 # the marked line sits this many lines down the panel
 LINES_PER_SECOND = 2.3       # how fast the listing may pass: sets how much of each function is shown
 
-AMBIENCE, MUSIC, LOUDNESS = 0.40, 1.0, 0.70   # the mix (the user: the surf must not be loud) and its peak
+AMBIENCE, MUSIC, LOUDNESS = 0.40, 1.0, 0.70   # the mix (the surf must not be loud) and its peak
 
 BG, PANEL, BAR = (22, 24, 29), (16, 18, 22), (30, 33, 40)
 INK, DIM, GOLD, MARK = (216, 219, 226), (120, 126, 138), (255, 210, 122), (44, 50, 44)

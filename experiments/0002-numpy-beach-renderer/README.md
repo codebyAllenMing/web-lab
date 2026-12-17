@@ -43,7 +43,7 @@ Sound: `uv run python -m tools.audio` synthesises one loop of ambience into `out
 step with the waves on screen, wind and palm rustle from the scene's wind, crickets at night, the ship's
 horn), and `uv run python -m tools.music` a tune of exactly one loop (ukulele strum, marimba lead; `--lead
 steelpan` or `ukulele` for another lead) into `out/audio/music.wav`.
-Other music is the user's own choice: put a file (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`) in `audio/` and the
+To hear other music, put a file (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`) in `audio/` and the
 viewer plays it over the ambience. Sound starts with Play; each track has a volume slider.
 
 Video for a feed: `uv run python -m tools.export` writes `out/export/beach.mp4` (1080x1350, 60 s, 30 fps, with
@@ -56,7 +56,7 @@ It works, and the method read off the video holds: with a fixed camera the geome
 per-pixel buffers and only the light is recomputed, so about 4,000 lines of Python and NumPy render a whole
 day of the scene (a lit, shadowed, animated veranda by the sea, 60 s at 30 fps, seamless) in about 0.16 s a
 frame on a laptop, and a second pair of scripts synthesises its sound (surf in step with the waves on screen,
-wind, crickets, a ukulele and marimba tune of exactly one loop). The user judged the picture about nine
+wind, crickets, a ukulele and marimba tune of exactly one loop). The picture is judged to be about nine
 tenths of the way to the three reference images.
 
 What was learned beyond the renderer:
@@ -82,6 +82,6 @@ phase 6, the sound and the export.
 
 ## Status
 
-Done (2026-12-15). All six phases, the ship and the sound are built and were accepted by the user in the
+Done (2026-12-15). All six phases, the ship and the sound are built and were checked in the
 viewer. `out/` (frames, audio) is generated and not committed: `uv run python -m tools.frames --step 2`,
 `tools.audio` and `tools.music` rebuild what the viewer shows and plays.

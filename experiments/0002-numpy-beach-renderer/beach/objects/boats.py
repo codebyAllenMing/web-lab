@@ -9,7 +9,7 @@ whose surface is nearer than the boat (posts, palm, shrubs, the lantern) are lef
 boats pass behind them; glass is composited afterwards and so lies over them.
 
 The sailboat's course is straight and steady in scene time. The ship ("ferry" in the names, from the
-script) was first a 13 x 5 pixel ferry crossing right to left from dusk to 22:45; the user could not
+script) was first a 13 x 5 pixel ferry crossing right to left from dusk to 22:45; nobody could
 tell what it was, and it could not be where both `sunset.png` and `night.png` have it, at 30 % of the
 width. Now it is a small cruise ship, nearer and so larger: it comes in from the left at dusk, drops
 anchor at 30 %, lies there lit all night and sails out to the right in the morning. Its place is

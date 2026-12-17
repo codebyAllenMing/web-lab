@@ -1,6 +1,6 @@
 // Wreath on the chimney breast: a thick ring of greenery with gold baubles, two bells under
 // holly at the top and a large bow at the bottom. Real volumes lit by the room, like everything
-// else in the scene; the arrangement follows a picture the user chose.
+// else in the scene; the arrangement follows a reference picture.
 //
 // About 30 pixels across at 256x144, so the parts are larger than life (a bow half as wide as
 // the ring) and there are few of them.

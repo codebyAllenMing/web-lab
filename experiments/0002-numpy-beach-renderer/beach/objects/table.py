@@ -86,7 +86,7 @@ PITH = np.array([0.90, 0.55, 0.16])
 STRAW = np.array([0.075, 0.065, 0.045])
 GLASS_TINT = (0.85, 0.93, 1.0)
 
-# --- What moves in the drink (asked for by the user: it stood too still) ------------------------------
+# --- What moves in the drink (without it the glass stood too still) ---------------------------------
 # Ice: cubes floating under the surface, each (metres right of the axis, depth of its centre below the
 # surface, size, cycles per loop of its bobbing, phase). They bob, drift a little sideways and turn.
 ICE_CUBES = ((-0.038, 0.030, 0.050, 9, 0.00), (0.034, 0.026, 0.046, 11, 0.27), (-0.004, 0.078, 0.052, 7, 0.49),

@@ -44,7 +44,7 @@ the image above the floor). No code for it was seen.
 From the caption: the evening train's headlight is likely the same `through_windows` with a moving point
 light instead of the sun direction.
 
-## Scene and script (agreed with the user, 2026-12-12)
+## Scene and script (settled 2026-12-12)
 
 - Seen from someone sitting on the wooden veranda of a small beach hut, looking west out to sea. Thatched
   roof edge and beams along the top, a wooden post on each side, a railing with X braces, a small wooden
@@ -62,13 +62,13 @@ rays miss; palm-frond shadows on sand and table in the role of the window mullio
 the veranda; the sea as the reflecting surface (sun, moon and boat lights); lantern and ferry as the lights
 that come on; pixel-level animation for thatch, waves, the drink.
 
-## Plan (agreed with the user, 2026-12-13)
+## Plan (settled 2026-12-13)
 
 Read this section first: it is the contract between the parts.
 
 ### Phases
 
-One phase at a time, so the user can look at each result and stop at any point.
+One phase at a time, so that each result can be looked at and the work can stop at any point.
 
 | Phase | Delivers | Done when |
 |---|---|---|
@@ -90,7 +90,7 @@ One phase at a time, so the user can look at each result and stop at any point.
   afternoon and sunset; late night and dawn are compressed so the end joins the start.
 - Offline rendering; budget about 0.5 s per frame for the whole scene. Real time is not a goal.
 - Results are shown in a web page first, not as a video file: see "Viewer".
-- Instagram layout is decided by the user at upload time and does not shape the scene.
+- Instagram layout is decided at upload time and does not shape the scene.
 
 ### Layout
 
@@ -228,7 +228,7 @@ Acceptance:
 
 ### Settled methods
 
-- **Palm** (from a demo of 2026-12-13, which the user accepted; the demo itself was
+- **Palm** (from a demo of 2026-12-13, which was accepted; the demo itself was
   deleted): each frond is an arched rib cut into segments; each segment is two cards tilted down either side of
   the rib like a roof, so the leaflets hang. One mask per frond side: leaflets slanting toward the tip and
   tapering, plus the rib. Wind changes only the card geometry: the whole frond swings from its base sideways and
@@ -238,7 +238,7 @@ Acceptance:
   than in the demo: trunk too dark in the crown's shade (sky light fixes it), the shadow's middle a solid mass
   where fronds overlap (consider light through single-layer leaves), leaflets near one pixel on fronds seen
   edge-on flicker (supersample the palm's pixels only), hard shadow edges (decide with the whole scene).
-- A first single-frond demo looked eerie to the user: a lone frond floating, bent within its own plane like a
+- A first single-frond demo looked eerie: a lone frond floating, bent within its own plane like a
   swimming snake, with one-pixel leaflets crawling. Do not repeat those.
 
 ## Phase 0 (done, 2026-12-13)
@@ -248,7 +248,7 @@ Acceptance:
   installed, so no build backend.
 - `out/` is ignored by this folder's `.gitignore`.
 - Pitfall: a global gitignore may list `.python-version`; the repo `.gitignore` now re-includes it.
-- Indentation: PEP 8, 4 spaces (decided by the user, 2026-12-13).
+- Indentation: PEP 8, 4 spaces (decided 2026-12-13).
 
 ## Phase 1 (done, 2026-12-13): the core and the sky
 
@@ -310,7 +310,7 @@ Acceptance:
   3.5° high gets 6 % of the light and shadows on it vanish; the reference sunset shows clear long shadows.
 - **Sky gradient belongs to the core** (`lighting.sky_gradient`), because water and glass reflect it and
   `--only` needs a background. `objects/sky.py` paints sun, moon, stars and clouds over it.
-- **Clouds, redone at the user's request ("make it look like the pictures").** The
+- **Clouds, redone to look like the reference pictures.** The
   first version (two layers of thresholded fbm noise) read as soft blobs: no cumulus shape, spread evenly
   over the sky, ring-shaped holes, purple mornings. What worked, in the order it was found:
   - *Lay the clouds out from the references*, which agree with each other: positions and sizes measured on
@@ -383,7 +383,7 @@ Seconds of the 60: 07:00–10:30 13.2 · 10:30–12:30 7.2 · 12:30–16:30 13.2
 18:36–19:36 4.2 · 19:36–23:00 4.8 · 23:00–06:00 2.7 · 06:00–07:00 1.5. The rate runs from 8.2 to 201 scene
 hours per loop and is continuous at the seam (25.7 on both sides). Dawn was 0.7 s at first (04:30–07:00 in
 1.5 s): the scene brightened by a fifth per frame, like a light switched on (up to 23,600 pixels changing by
-more than 10/255 in one frame). The user asked for 1.5 s; the largest step is now 1899 pixels.
+more than 10/255 in one frame). It should take 1.5 s; the largest step is now 1899 pixels.
 
 Sun: latitude 12°, declination 5°, solar noon 12:40 → rises about 06:36 behind the camera, 78° high at noon,
 3.5° high at 18:30 at 57 % of the width (4.6° right of centre), sets about 18:44.
@@ -391,7 +391,7 @@ Sun: latitude 12°, declination 5°, solar noon 12:40 → rises about 06:36 behi
 Moon: placed by hand (`config.MOON_KEYS`: hour, azimuth, elevation), not by astronomy. It first followed the
 sun's formula 58.5° behind, which put it at the centre at 22:00 as in `night.png`, but at 15° an hour in a
 compressed night it crossed the view in about a second and set at 22:36, leaving the rest of the night
-without a key light. The user asked for it to stay. Now it fades in near the top of the view at dusk (about
+without a key light. It should stay. Now it fades in near the top of the view at dusk (about
 19:00, 14° up), is 8.8° high at the centre at 22:00, sinks slowly and sets about 04:25 (its light is gone by 05:08): on screen for about
 9 s. By day it is not drawn, so its way back up is never seen. Moon shadows therefore move slowly.
 
@@ -423,8 +423,8 @@ without a key light. The user asked for it to stay. Now it fades in near the top
   No clouds, sun disc or boats in it. Phase 6.
 - Shadows are hard-edged; no ambient occlusion: under the roof the sky light is not blocked, so the veranda
   will be brighter than it should unless the roof or phase 6 adds a factor.
-- The viewer: the user has played the loop in a browser. Its scale defaults to "fit" (asked for by the user:
-  6x did not fit a laptop screen): the largest whole multiple that fits the window, counting both images
+- The viewer: the loop has been played in a browser. Its scale defaults to "fit" (6x
+  did not fit a laptop screen): the largest whole multiple that fits the window, counting both images
   when side by side, recomputed on resize; below 1x it shrinks smoothly. The changes made after the second
   review (reference image reloaded only when it changes, layout before the manifest loads, room for the key
   hints) were syntax-checked only.
@@ -445,11 +445,11 @@ without a key light. The user asked for it to stay. Now it fades in near the top
 
 ### After phase 6 (2026-12-15): the ship, and sound
 
-Done at the user's request, without a separate review.
+Added without a separate review.
 
 ### The ferry became a cruise ship at anchor
 
-The user could not tell what the ferry was: 13 x 5 pixels, and at 22:00 at the far left. It is now a small
+It was impossible to tell what the ferry was: 13 x 5 pixels, and at 22:00 at the far left. It is now a small
 cruise ship in `boats.py` (the names still say "ferry"): 46 m long and nearer (420 m), so 30 x 10 pixels, with
 a raked bow, three stepped decks with a row of lit windows each, portholes, a funnel, a mast and a string of
 lights from bow to mast to stern. Its course no longer crosses: it comes in from the left edge at 17:45, is
@@ -460,7 +460,7 @@ time, so it moves evenly on screen through the compressed night. `config.FERRY_H
 place comes from `Boats.ferry(s)`. `shore.FERRY_HALF` (the width of its reflection) went from 1.6 to 3.6.
 `frame(1.0) == frame(0.0)` still holds.
 
-Smoke (the user noticed the ship had none; the references show none either, so it was never asked for): seven
+Smoke (the ship had none at first; the references show none either): seven
 puffs alive at a time, each living 1/24 of the loop, rising 13 m, spreading and thinning. At anchor it is
 thin and leans downwind, toward the bow; under way it is thicker and trails astern (how far depends on the
 ship's speed on screen, `_ferry_speed`). It is drawn in the ship's own picture, behind the ship, and takes
@@ -468,7 +468,7 @@ the light of the hour like everything else, so it is nearly invisible at night.
 
 ### The drink moves (2026-12-15)
 
-The user found the glass too still (only a glint slid along it) and chose four of six ideas. All in
+The glass was too still (only a glint slid along it); four of six ideas were chosen. All in
 `table.py`, all loop-safe (`s.phase`, `s.wind`, whole lives per loop):
 
 - **Ice**: five cubes under the surface, each bobbing 8 mm, drifting 4 mm and turning 12 degrees at its own
@@ -503,7 +503,7 @@ The user found the glass too still (only a glint slid along it) and chose four o
 - **Levels were set by numbers, not by ear**: RMS per quarter second swings
   between 0.04 and 0.18 with the 5 s rhythm of the surf. Whoever listens should expect to retune the mix
   constants at the top of `tools/audio.py`.
-- **Music is the user's**: files in `audio/` (served at `/music/`). Their licence decides whether they are
+- **Other music can be added**: files in `audio/` (served at `/music/`). Their licence decides whether they are
   committed; nothing is there yet.
 - **Viewer**: `/tracks.json` (built by `tools/serve.py` from what is in `out/audio/` and `audio/`) lists the
   tracks; each is decoded once and looped by a Web Audio `AudioBufferSourceNode` (gapless; an `<audio loop>`
@@ -511,16 +511,16 @@ The user found the glass too still (only a glint slid along it) and chose four o
   sound's clock drives the picture (`currentTime - startedAt - outputLatency`), as the removed
   audio-clock-sync experiment recommends; without sound, or when the frames do not cover the whole loop, the
   picture keeps its own timer. Music of another length loops at its own length.
-- **Heard by the user in a browser (2026-12-15) and accepted as it is**: the sound plays and the mix needed
+- **Checked by ear in a browser (2026-12-15) and kept as it is**: the sound plays and the mix needed
   no change. An automated browser showed an error page for the local HTTPS
   address, so only `node --check` and the server's answers (`/tracks.json`, the WAV, 404 for a
   `..` path) were verified by machine.
 
 ### Music: a synthesised ukulele and marimba (2026-12-15)
 
-The user wanted the mood of a well-known ukulele song from a film. That song is under copyright (playing it
+The aim was the mood of a well-known ukulele song from a film. That song is under copyright (playing it
 oneself frees the recording, not the tune and the words), so it is not in the repo and not mixed into
-anything; a copy the user put in `audio/` to hear the mood is git-ignored. Instead `tools/music.py` writes
+anything; a copy put in `audio/` to hear the mood is git-ignored. Instead `tools/music.py` writes
 `out/audio/music.wav`: an original tune in C that fills exactly one loop, so the last bar runs into the
 first (notes that ring past the end are added round to the beginning).
 
@@ -530,9 +530,9 @@ first (notes that ring past the end are added round to the beginning).
   4 ms thump for the finger. Exactly in tune (a delay line of a whole number of samples is not: up to 10
   cents off at the top of a ukulele), able to slide and waver in pitch (phase from the running sum of the
   bent frequency), and one NumPy expression per note. The whole loop takes about 3 s.
-- **Three arrangements, judged by the user's ear**:
-  1. 96 bpm, 24 bars, a plain island strum and a tune of "short, short, long" in every bar. The user:
-     "no lightness in it". (The second was already under way, in the wrong direction.)
+- **Three arrangements, judged by ear**:
+  1. 96 bpm, 24 bars, a plain island strum and a tune of "short, short, long" in every bar.
+     No lightness in it. (The second was already under way, in the wrong direction.)
   2. 80 bpm in 12/8, 20 bars, rolling picked chords and a long-breathed tune with slides, vibrato and a
      third below. Slower and more lyrical: the opposite of what was asked. Never heard; replaced.
   3. **Current**: 120 bpm, 30 bars, quavers swung to 0.62; the island strum with a muted "chuck" on beats
@@ -542,11 +542,11 @@ first (notes that ring past the end are added round to the beginning).
      four quiet picked bars at night with no percussion.
 - **Room**: the loop convolved with 0.28 s of decaying noise in the frequency domain, which is periodic and
   so keeps the seam clean (step across the seam 0.0009).
-- **"One sound is too electronic"** (the user, after the third arrangement; which one was not said). The two
+- **One sound was too electronic** (heard in the third arrangement; which one was not clear). The two
   most synthetic were changed: the tap on the body was a sine falling in pitch, which is how a drum machine
   makes a kick, and is now a short knock of noise ringing at two body pitches (190 and 410 Hz), 40 % quieter;
   held notes of the tune had a regular 5 Hz vibrato and a slow decay, and now have neither.
-- **The tune moved from the ukulele to a marimba.** After the fix above the user was precise: the tune itself
+- **The tune moved from the ukulele to a marimba.** After the fix above it was clear: the tune itself
   is fine, the lead's sound is too electronic. A sum of exact harmonics, clean, in the octave above middle C
   is what a synthesiser's plucked patch is. A marimba bar is easier to make convincing: its partials are not
   harmonics (1 : 3.98 : 9.9), the upper two are gone in a few hundredths of a second, the mallet's knock is a
@@ -555,12 +555,12 @@ first (notes that ring past the end are added round to the beginning).
   ukulele.
 - Checked by numbers only: 60.0 s, 30 bars, RMS per bar 0.06 (first light), 0.10-0.16 (day and sunset), 0.08
   (night); the harmony voice lands on chord tones. Whether it sounds light, and like a ukulele, is for the
-  user's ears.
+  ear to judge.
 
 ### Export for Instagram (2026-12-15)
 
-`tools/export.py` writes `out/export/beach.mp4`: 1080x1350 (4:5, the tallest a feed shows; the user posts to
-the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. Frames are piped to `ffmpeg`
+`tools/export.py` writes `out/export/beach.mp4`: 1080x1350 (4:5, the tallest a feed shows, and it is made
+for the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. Frames are piped to `ffmpeg`
 (a system tool, not a Python dependency); a GIF was ruled out (no sound, 256 colours, not accepted as a post).
 
 - **Layout**: the scene 3 times enlarged (960x540, a whole number so every pixel is the same size, 60 px of
@@ -571,12 +571,12 @@ the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. F
   coloured by a small regex highlighter), each during the hours when what it computes is most on screen
   (`dapple` in the afternoon, `_sources` at sunset, `moon_position` at night), cut to as many lines as its
   time allows at 2.3 lines a second, laid end to end so that the last line runs into the first. The bar that
-  moves down line by line is staging: every frame runs all of it. The user asked whether code and picture
-  were really in step, was told this, and chose to keep it as it is.
-- **Sound**: ambience at 0.4 of the music, the whole at 0.7 of full scale (the user turns the surf down
+  moves down line by line is staging: every frame runs all of it. Code and picture
+  are not really in step; this is known and kept as it is.
+- **Sound**: ambience at 0.4 of the music, the whole at 0.7 of full scale (the surf was turned down
   every time; the viewer's default for it went from 80 to 35 as well).
 - Verified by `ffprobe` only (size, frame count, duration, codecs) and by looking at two composed stills
-  (15:00, 18:30). The user watched the file and accepted it.
+  (15:00, 18:30). The file was then watched and accepted.
 
 ## Open questions for the objects and the core
 
@@ -586,7 +586,7 @@ the feed), 60 s, 1800 frames, H.264 and AAC, 18.3 MB, about 8 minutes to make. F
   softer or lighter than physics gives, it needs a core feature (shadow strength per material).
 - The sand is lower than the veranda floor (`y < 0`); `ambient_ground` assumes sand colour everywhere, also
   under the roof where the bounce is really wood-coloured.
-- Event windows (sailboat 12:30-16:30, ferry 17:45-22:45, lantern on from 17:30) accepted by the user.
+- Event windows (sailboat 12:30-16:30, ferry 17:45-22:45, lantern on from 17:30) are final.
 - `Card` is a flat parallelogram. A bent frond is several cards (as in the settled palm method).
 
 ## Phase 2 (2026-12-13): the veranda
@@ -1836,7 +1836,7 @@ showing through the gaps.
 
 ## Reference images
 
-- `reference/afternoon.png`: main reference, provided by the user. Differs from the script in three
+- `reference/afternoon.png`: main reference. Differs from the script in three
   accepted ways: the candle is lit (the renderer decides when it is), shrubs either side (kept: more things
   for the wind), no broad roof shadow on the veranda (the renderer computes it).
 - `reference/sunset.png`, `reference/night.png`: made together with it. All three are about

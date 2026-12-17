@@ -3,7 +3,7 @@
     uv run python -m tools.serve
 
 Serves viewer/ at /, out/frames/ at /frames/, reference/ at /reference/, the synthesised ambience
-(out/audio/) at /audio/ and the user's music (audio/) at /music/; /tracks.json lists what there is to
+(out/audio/) at /audio/ and any added music (audio/) at /music/; /tracks.json lists what there is to
 play. With the repo's shared
 mkcert certificate (infra/certs/, created by ./lab setup). Standard library only. Ctrl+C stops it.
 """
@@ -25,7 +25,7 @@ SOUND_FILES = (".wav", ".mp3", ".ogg", ".m4a", ".flac")
 
 
 def tracks() -> list[dict]:
-    """What the viewer can play: the synthesised ambience first, then any music the user has put in audio/."""
+    """What the viewer can play: the synthesised ambience first, then any music put in audio/."""
     found = []
     for mount, folder in (("audio", config.AUDIO_DIR), ("music", config.MUSIC_DIR)):
         if folder.is_dir():

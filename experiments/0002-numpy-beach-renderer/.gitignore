@@ -1,6 +1,6 @@
 # Rendered frames and images
 out/
 
-# Music the user puts here to hear in the viewer. Not committed: add a file with
+# Music put here to hear in the viewer. Not committed: add a file with
 # "git add -f" only when its licence allows redistribution, and name the source in the README.
 audio/

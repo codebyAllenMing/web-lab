@@ -109,7 +109,7 @@ How to change the scene:
   `D6+F#6:2` (struck together), `-:1` (rest), `G6:1@fire` (note carrying a cue), `|` ignored. The `+` and
   `@cue` forms are additions to the plain `note:beats` token. `parseScore` throws on a cue name outside
   `CUE_NAMES`, on a rest at the start of a section and on a rest with a cue.
-- The tune is "We Wish You a Merry Christmas" (traditional, public domain; the user's choice on 2026-12-12,
+- The tune is "We Wish You a Merry Christmas" (traditional, public domain; chosen on 2026-12-12,
   after an original D major tune and then "Silent Night"): C major, 3/4 with upbeats, 75 beats (verse 24,
   chorus 24, coda 27 = the verse again plus a 3-beat rest that holds the last note), 82 onsets. Written
   from memory, not checked against a score.
@@ -118,7 +118,7 @@ How to change the scene:
   (0.509 s per beat, about 118 bpm). Cue times read back from the running page: star 12.72 s (the downbeat
   after the chorus upbeat), fire 15.77 s, pop 20.34 s, dim 24.41 s.
 - Runner pace is a blend (`LIGHTER_PULSE`, `DIMMER_PULSE` in `timetable.ts`): 0 = steady glide over the whole
-  note, 1 = the dash described next. Lighting up uses 0 (the user wanted the bulbs to come on evenly, not in
+  note, 1 = the dash described next. Lighting up uses 0 (the bulbs should come on evenly, not in
   bursts per note); going out still uses 1.
 - Runner (`makeRunner`): on a note with span `d` beats in a section of `B` beats it advances `88 * d / B`
   bulbs with a smoothstep ease and arrives after 60 % of the note's duration. `invertRunner` samples it every
@@ -172,7 +172,7 @@ How to change the scene:
   Stop therefore continues the show silently from where it was.
 - `AudioPlayer.dispose()` is idempotent and the scheduler ignores ticks after `stop()`; the unmount cleanup
   (which also runs on Fast Refresh) clears the player ref and the button state.
-- The user has since played it and accepted the result by ear (tune, piano, tempo). Still not measured:
+- Since then checked by ear and kept (tune, piano, tempo). Still not measured:
   the audio-to-picture offset, the dropped-note counter under load, Fast Refresh while playing.
 
 ## Decisions and reasons
@@ -202,7 +202,7 @@ How to change the scene:
   channels would be cheaper when most channels are steady, but it keeps state between frames and drifts;
   not done.
 
-## Changes after the first rework (2026-12-12, from the user's feedback)
+## Changes after the first rework (2026-12-12)
 
 Made after the measurements below were taken, so the point counts and timings there describe the scene
 before these changes. One reading after them: 95,746 points, 7.7 ms per frame, 58 fps at 256x144 (pinned at
@@ -216,21 +216,21 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
   the part in front of the dark tree reads. The top of the ring is still cut off by the frame.
 - **Bulbs come on evenly**: `LIGHTER_PULSE = 0` in `score/timetable.ts` (see Mechanism 3). The price is
   that single bulbs no longer line up with single notes; only the whole verse does.
-- **Tune**: "Silent Night", then "We Wish You a Merry Christmas" (see Mechanism 3). Heard and accepted by the user.
+- **Tune**: "Silent Night", then "We Wish You a Merry Christmas" (see Mechanism 3). Checked by ear.
 - **Instrument**: `audio/piano.ts` (`playPianoNote`) replaces the music box as the voice the scheduler
   uses; `voice.ts` is kept and `INSTRUMENT` in `audio/scheduler.ts` switches between them. There is no
   sample or instrument library here, so "another instrument" means another synthesis function: stretched
   harmonic partials, two-stage decay, upper partials dying faster, doubled detuned low partials, a short
   noise burst for the hammer. `OCTAVE_SHIFT` (0) plays everything an octave
   lower when set to -1, which may suit the piano better than the music-box register the score is in.
-- **Softer playing** (after the user heard the piano and found it not elegant): the voice was revoiced
+- **Softer playing** (heard, the first piano was not elegant): the voice was revoiced
   (weaker upper harmonics, 14 ms attack, almost no hammer noise, longer ring, a `velocity` argument that
   makes a note quieter and darker), and the scheduler now plays rather than just triggers: velocity by note
   length plus a swell over the tune, each note up to 18 ms late (fixed per note), chords rolled upwards by
-  30 ms, and `player.ts` adds a synthetic convolution reverb. None of it moves the timetable. The user
-  accepted this version by ear. The tempo was then about 157 bpm, fixed by 75 beats in a 30 s loop.
-- **Loop lengthened from 30 s to 40 s** (`LOOP_SECONDS` in `score/score.ts`) because the user found the
-  tune rushed: about 118 bpm now. Every event time comes from the score, so the whole show stretches with
+  30 ms, and `player.ts` adds a synthetic convolution reverb. None of it moves the timetable. This
+  version was checked by ear and kept. The tempo was then about 157 bpm, fixed by 75 beats in a 30 s loop.
+- **Loop lengthened from 30 s to 40 s** (`LOOP_SECONDS` in `score/score.ts`) because the
+  tune sounded rushed: about 118 bpm now. Every event time comes from the score, so the whole show stretches with
   it. Periodic motion was written as "integer cycles per loop", which would have slowed flames, snow,
   twinkles and the cat's breathing by a third; all of those now go through `perLoop(n)` (n = cycles per
   30 s, rounded to a whole number for the current loop) and keep their real speed. Seam checked by
@@ -252,21 +252,21 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
   `lastActivity()` also covers the firework (`STAR_TAIL`), and `room.ts` warns if the loop length does not
   repeat the film grain a whole number of times. None of this was looked at in the browser.
 
-### Fire rework (2026-12-12, from the user's feedback)
+### Fire rework (2026-12-12)
 
 - **Flames as tongues with a random wave** (`particles/fire.ts`). Before: 700 particles rising
   independently, each with its own small sine sway, which read as a fuzzy cloud. Now 7 tongues; the
   particles of one tongue share a centre line, wide at the base and drawn to a point at the tip. The line's
-  sideways offset (up to 17 cm at the tip, raised from 11 at the user's request) is 1D value noise (16 lattice values per tongue, smoothstep interpolation) travelling
+  sideways offset (up to 17 cm at the tip, raised from 11, which was too little) is 1D value noise (16 lattice values per tongue, smoothstep interpolation) travelling
   from base to tip and growing as `age^1.5`, plus a faster ripple; a third curve stretches the tongue's
-  height. 18 % of the particles stay low over the logs as a base. The user asked for a random curve
-  instead of a sine.
+  height. 18 % of the particles stay low over the logs as a base. A random curve was
+  wanted instead of a sine.
 - Loop seam with noise: the curve is periodic (16 cells) and the distance it travels per loop is rounded to
   a whole number of periods (`travel()`), so t = 0 and t = loop sample the same values.
-- **The fire burns from the start** (`show.ts`, `FIRE_LOW` 0.45, `EMBER_FLOOR` 0.55): the user wanted flames
+- **The fire burns from the start** (`show.ts`, `FIRE_LOW` 0.45, `EMBER_FLOOR` 0.55): there should be flames
   from the first frame. The `@fire` cue now raises the fire from low to full instead of lighting it, and the
   dim cue lowers it back. The opening is therefore no longer lit by the moon alone.
-- **Bulbs made more visible** (`particles/bulbs.ts`): the user found them hard to notice, more so now that
+- **Bulbs made more visible** (`particles/bulbs.ts`): they were hard to notice, more so now that
   the fire lights the room from the start. Core 1.5 -> 2.6 and radius 3 -> 4.2 cm, halo 0.085 -> 0.17 and
   radius 13 -> 17 cm. The light the bulbs cast on the room (`BULB_POWER`) was left alone.
 - **Tried and removed: dark sprigs behind the wall bulbs.** Emissive points are additive and the tone map is
@@ -274,25 +274,25 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
   brightness bleaches every palette colour towards white (core therefore back down, 2.6 -> 1.9). One dark
   opaque point behind each mantel and swag bulb was meant to give the colour something to stand against;
   before the bulbs light it showed as a thick black band along the mantel and black squares on the wall,
-  which the user called eerie. Removed. Anything put behind the bulbs has to look right unlit too.
-- **Mantel bulbs 20 -> 9** (`string.ts`, `MANTEL_BULBS`; the tree spiral gets the other 11). The user still
-  found the first stretch hard to see but liked the tree. The difference between the two: on the mantel
+  which looked eerie. Removed. Anything put behind the bulbs has to look right unlit too.
+- **Mantel bulbs 20 -> 9** (`string.ts`, `MANTEL_BULBS`; the tree spiral gets the other 11). The
+  first stretch was still hard to see, while the tree looked right. The difference between the two: on the mantel
   20 bulbs shared 1.75 m, 9 cm apart, which is 3 pixels at 256x144, so cores and halos ran together into one
   pale strip; on the tree the spacing was about 24 cm. Now about 19 cm on both.
-- **Fire light fades up the chimney breast** (`lighting.ts`, `breastFalloff()`). After two wrong guesses
-  the user asked for references first. Pixel-art Christmas hearths (an image search, about a dozen looked
+- **Fire light fades up the chimney breast** (`lighting.ts`, `breastFalloff()`). After two wrong guesses,
+  references came first. Pixel-art Christmas hearths (an image search, about a dozen looked
   at) agree on three things: mantel lights sit in a green garland, never bare on brick; the brick is dark
   red-brown and only glows around the firebox opening; 8 to 12 saturated bulbs with clear gaps. Our point
   light stands in front of the breast and lit its whole face evenly (k about 1.3 at mantel height). Now the
   direct term falls to 10 % over the 0.5 m above the opening, for points within the mantel's width and
   behind its front edge; the fill is unchanged. A real garland is the agreed second step if this is not
   enough.
-- **Garland on the mantel** (`objects/garland.ts`, second step, asked for by the user after seeing the
+- **Garland on the mantel** (`objects/garland.ts`, second step, added after seeing the
   first): 30 tube segments of uneven radius (about 8.5 cm) along the same scallops as the bulbs, berries by
   `paint`, a tapering tail at each end; same recipe and albedo as the wreath. The mantel bulbs stand 9 cm in
   front of its surface (`string.ts`), for the same reason as `BULB_OFFSET` on the tree, and no wire is drawn
   along the mantel (`MANTEL_SAMPLES`).
-  First version, which the user called ugly: 6 cm radius, lighter green, outside the `breastFalloff()`
+  First version, which was ugly: 6 cm radius, lighter green, outside the `breastFalloff()`
   region. Rendered, it was a thin pale mint strip (the fire lit it from below at full strength) cut into
   dashes by the dark wire, with yellow-green tails. Fixed by making it thicker, using the wreath's green,
   widening the falloff region to 0.3 in front of the mantel so wreath and garland get the same light, and
@@ -300,7 +300,7 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
 - **Wreath, three attempts** (`objects/wreath.ts`).
   1. Old style reworked (torus plus tufts, greens shaded by noise, berry clusters): still not liked; the
      noise read as dirt.
-  2. The user picked a reference picture (green ring, yellow dots, gold bells under holly at the top, a large
+  2. Built after a chosen reference picture (green ring, yellow dots, gold bells under holly at the top, a large
      red bow at the bottom, dark outline, flat colours). Done as one quad painted from signed-distance shapes
      with an outline, then with three hard tones per material and a painted shadow. Rejected: flat, and then
      "it does not belong here" next to the lit point-cloud objects.
@@ -311,7 +311,7 @@ t = 17 s, a single HUD reading, not a run; taken before the second-review change
      Albedo times 1.9 (`BRIGHT`) because the breast is dim at that height. Parts: `wreath.ring`, `.baubles`,
      `.top`, `.bow`. Only the manner and arrangement of the reference were used; its small figures were left out.
   Lesson: take the layout from a 2D reference, keep the rendering manner of the scene.
-- **Imports use the `@/` alias** (the user's preference over `./` and `../`): `@/x` is `src/x`. Declared
+- **Imports use the `@/` alias** (preferred over `./` and `../`): `@/x` is `src/x`. Declared
   twice, because two tools resolve imports: `paths` in `tsconfig.app.json` for the type checker and editor,
   `resolve.alias` in `vite.config.ts` for the bundler. All 144 relative module imports were rewritten. Two
   things stay relative on purpose: `import "./index.css"` in `main.tsx` and the worker's
@@ -385,7 +385,7 @@ Points 2x and 4x, and `glow radius`, were not measured in this version.
 
 ## Unverified
 
-- **Audio**: the user played it and accepted the sound by ear. Not measured or deliberately exercised: the
+- **Audio**: played, and the sound checked by ear. Not measured or deliberately exercised: the
   audio-to-picture offset, the dropped-note counter, the `ready` status during the lead-in, the re-anchored
   fallback clock, the locked controls and the cleanup on Fast Refresh.
 - `currentTime - outputLatency` advances in render-quantum steps (about 2.7-2.9 ms); the `audio-clock-sync` experiment found
@@ -747,8 +747,8 @@ Hypotheses, **none verified** (no `powermetrics` without sudo):
    light, and is promoted under sustained load. Fits the light-load cases. Does **not** explain the
    slow 12x run or the benches that stayed slow for over a second.
 2. Chrome lowered the renderer's priority because its window was not frontmost: the browser was driven
-   by automation in a separate window while another experiment's tabs were open and the user worked in
-   another application. Not ruled out, and it would explain a slow state under heavy load.
+   by automation in a separate window while another experiment's tabs were open and another
+   application was in use. Not ruled out, and it would explain a slow state under heavy load.
 
 What to do about it: do not multiply the HUD's ms at a light setting to predict a heavy one. Use the
 bench, run it more than once, and compare with a known-good number (or a calibration loop); for "does

@@ -2,7 +2,7 @@
 
     uv run python -m tools.music        # needs ffmpeg
 
-The track is not part of the repository. The numbers below belong to the one chosen by the user: 72 beats a minute, so
+The track is not part of the repository. The numbers below belong to the one chosen: 72 beats a minute, so
 18 bars are exactly the 60 s of the loop and nothing is stretched. Two stretches of it are used. The first runs into the
 track's own ending, which dies away in the rainy night; the second enters at sunrise without drums, and the drums come
 back as the cat leaps onto the sill. The second ends where the first begins in the track itself: the loop has no seam.
