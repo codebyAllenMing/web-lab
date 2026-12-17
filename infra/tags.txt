@@ -16,6 +16,7 @@ angular
 nextjs
 astro
 svelte
+threejs
 flutter
 
 # Backend frameworks
