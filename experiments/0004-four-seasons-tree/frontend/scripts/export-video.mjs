@@ -4,7 +4,7 @@
 // Needs: the dev server running (`pnpm dev`, which provides window.__lab), Google Chrome, ffmpeg. No packages:
 // Node 24 has WebSocket and fetch built in; Chrome is driven over the DevTools protocol.
 //
-//   node scripts/export-video.mjs [--seed 1] [--fps 30] [--from 0] [--to 69] [--crf 18]
+//   node scripts/export-video.mjs [--seed 1] [--mode free|film] [--fps 30] [--from 0] [--to 69] [--crf 18]
 //                                 [--out out/four-seasons-tree.mp4]
 //
 // Times are seconds of the timeline: 0 to 9 the tree grows (GROW_SECONDS in stage.ts), then 60 s of the year.
@@ -23,6 +23,8 @@ const HEIGHT = 1080;
 const { values } = parseArgs({
 	options: {
 		seed: { type: "string", default: "1" },
+		// "free": the camera turning once a year, as in free mode; "film": the shot list.
+		mode: { type: "string", default: "free" },
 		fps: { type: "string", default: "30" },
 		from: { type: "string", default: "0" },
 		to: { type: "string", default: String(GROW_SECONDS + YEAR_SECONDS) },
@@ -100,7 +102,13 @@ await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT,
 
 // The scene alone, paused, no opening of its own: the timeline below decides every frame.
 const page = new URL(values.url);
-page.search = new URLSearchParams({ seed: values.seed, clean: "1", play: "0", grow: "0" }).toString();
+page.search = new URLSearchParams({
+	seed: values.seed,
+	clean: "1",
+	play: "0",
+	grow: "0",
+	...(values.mode === "film" ? { mode: "film" } : {}),
+}).toString();
 await send("Page.navigate", { url: page.toString() });
 let ready = false;
 for (let i = 0; i < 300 && !ready; i++) {

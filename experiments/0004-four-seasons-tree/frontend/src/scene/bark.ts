@@ -49,27 +49,33 @@ const growVertex = /* glsl */ `
 const growDeclarations = /* glsl */ `
 	uniform float uGrow;
 	uniform float uGlow;
+	uniform float uGlowIntensity;
 	varying float vPath;
 `;
 
 /** 1 in the band just behind the front, fading to 0 behind it. */
 const glowAmount = `uGlow * (1.0 - smoothstep(0.0, ${GROW_BAND.toFixed(4)}, uGrow - vPath))`;
+/** The glow's light: its colour times an intensity, above 1 with post-processing so that the bloom takes it. */
+const glowLight = `${glowGlsl} * uGlowIntensity`;
 
 /** `#include <common>` of a tube's vertex shader, with what growth needs. */
 const tubeCommon = `#include <common>\nattribute float aPath;\nattribute vec3 aCenter;\n${growDeclarations}`;
 /** Nothing beyond the growing front is drawn. */
 const cutAtFront = "if (vPath > uGrow) discard;\n#include <clipping_planes_fragment>";
 
-export function createBark(): Bark {
+/** `glowIntensity`: 1 on a tone-mapped canvas; brighter in HDR, where only what exceeds 1 blooms. */
+export function createBark(glowIntensity = 1): Bark {
 	const snow = { value: 0 };
 	const grow = { value: 2 };
 	const glow = { value: 0 };
+	const intensity = { value: glowIntensity };
 
 	const material = new MeshStandardMaterial({ color: "#6b5a50", roughness: 0.92 });
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.uSnow = snow;
 		shader.uniforms.uGrow = grow;
 		shader.uniforms.uGlow = glow;
+		shader.uniforms.uGlowIntensity = intensity;
 		shader.vertexShader = shader.vertexShader
 			.replace("#include <common>", tubeCommon)
 			.replace("#include <begin_vertex>", `#include <begin_vertex>\n${growVertex}`);
@@ -91,7 +97,7 @@ export function createBark(): Bark {
 			)
 			.replace(
 				"#include <emissivemap_fragment>",
-				`#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${glowGlsl} * ${glowAmount};`,
+				`#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${glowLight} * ${glowAmount};`,
 			);
 	};
 
@@ -100,6 +106,7 @@ export function createBark(): Bark {
 		shader.uniforms.uSnow = snow;
 		shader.uniforms.uGrow = grow;
 		shader.uniforms.uGlow = glow;
+		shader.uniforms.uGlowIntensity = intensity;
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				"#include <common>",
@@ -119,7 +126,7 @@ export function createBark(): Bark {
 				{
 					float level = smoothstep(0.4 * (1.0 - uSnow), 0.4 * (1.0 - uSnow) + 0.5, vLevel);
 					diffuseColor.rgb = mix(diffuseColor.rgb, ${snowGlsl}, min(1.0, uSnow * 1.2) * level * 0.9);
-					diffuseColor.rgb = mix(diffuseColor.rgb, ${glowGlsl}, ${glowAmount});
+					diffuseColor.rgb = mix(diffuseColor.rgb, ${glowLight}, ${glowAmount});
 				}`,
 			);
 	};
@@ -129,6 +136,7 @@ export function createBark(): Bark {
 	depthMaterial.onBeforeCompile = (shader) => {
 		shader.uniforms.uGrow = grow;
 		shader.uniforms.uGlow = glow;
+		shader.uniforms.uGlowIntensity = intensity;
 		shader.vertexShader = shader.vertexShader
 			.replace("#include <common>", tubeCommon)
 			.replace("#include <begin_vertex>", `#include <begin_vertex>\n${growVertex}`);

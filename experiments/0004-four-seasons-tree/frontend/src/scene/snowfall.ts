@@ -23,7 +23,11 @@ export type Snowfall = {
 	dispose: () => void;
 };
 
-export function createSnowfall(count: number, seed: number, map: CanvasTexture): Snowfall {
+/**
+ * `brightness`: 1 on a tone-mapped canvas (the flakes skip tone mapping there); above 1 in HDR, or ACES maps white
+ * to the grey of a winter sky and the flakes vanish.
+ */
+export function createSnowfall(count: number, seed: number, map: CanvasTexture, brightness = 1): Snowfall {
 	const random = createRandom(seed, "snowfall");
 	const positions = new Float32Array(count * 3);
 	const randoms = new Float32Array(count);
@@ -48,6 +52,7 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture):
 				uYear: { value: 0 },
 				uAmount: { value: 0 },
 				uSize: { value: 0.06 },
+				uBrightness: { value: brightness },
 				uPixelsPerUnit: { value: 1 },
 				uMaxPixels: { value: 6 * Math.min(window.devicePixelRatio, 2) },
 			},
@@ -77,12 +82,13 @@ export function createSnowfall(count: number, seed: number, map: CanvasTexture):
 		`,
 		fragmentShader: /* glsl */ `
 			uniform sampler2D uMap;
+			uniform float uBrightness;
 			varying float vShow;
 			#include <fog_pars_fragment>
 			void main() {
 				float a = texture2D(uMap, gl_PointCoord).a * vShow;
 				if (a < 0.01) discard;
-				gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+				gl_FragColor = vec4(vec3(uBrightness), a);
 				#include <fog_fragment>
 			}
 		`,

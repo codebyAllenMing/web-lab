@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Season, seasonOf, seasonYear, YEAR_SECONDS } from "@/scene/calendar";
-import { createStage, type Stage, type StageStats } from "@/stage";
+import { shotName } from "@/scene/film";
+import { type CameraMode, createStage, type Stage, type StageStats } from "@/stage";
 
 const params = new URLSearchParams(window.location.search);
 
@@ -24,6 +25,8 @@ export default function App() {
 	const [seed, setSeed] = useState(readSeed);
 	const [playing, setPlaying] = useState(() => params.get("play") !== "0");
 	const [turning, setTurning] = useState(() => params.get("turn") !== "0");
+	/** `?mode=film`: the camera follows the shot list. */
+	const [mode, setMode] = useState<CameraMode>(() => (params.get("mode") === "film" ? "film" : "free"));
 	const [year, setYear] = useState(() => readYear() ?? 0);
 	const [growing, setGrowing] = useState(false);
 	const [stats, setStats] = useState<StageStats | null>(null);
@@ -31,10 +34,16 @@ export default function App() {
 	const clean = params.get("clean") === "1";
 
 	useEffect(() => {
-		const created = createStage(host.current!, setStats, (y, g) => {
-			setYear(y);
-			setGrowing(g);
-		});
+		// `?post=0`: the pipeline before post-processing (tone mapped on the canvas, hemisphere light), to compare.
+		const created = createStage(
+			host.current!,
+			setStats,
+			(y, g) => {
+				setYear(y);
+				setGrowing(g);
+			},
+			{ post: params.get("post") !== "0" },
+		);
 		stage.current = created;
 		// For measuring from outside (step 6, over the DevTools protocol); not in a production build.
 		if (import.meta.env.DEV) (window as Window & { __lab?: Stage }).__lab = created;
@@ -65,6 +74,14 @@ export default function App() {
 		stage.current?.setTurning(turning);
 	}, [turning]);
 
+	useEffect(() => {
+		stage.current?.setMode(mode);
+		const url = new URL(window.location.href);
+		if (mode === "film") url.searchParams.set("mode", "film");
+		else url.searchParams.delete("mode");
+		window.history.replaceState(null, "", url);
+	}, [mode]);
+
 	const jump = (season: Season) => {
 		stage.current?.setYear(seasonYear[season]);
 		setPlaying(false);
@@ -89,6 +106,7 @@ export default function App() {
 					</button>
 					<span>
 						{growing ? "growing" : `${seasonOf(year)} · ${(year * YEAR_SECONDS).toFixed(1)} s`}
+						{mode === "film" && ` · ${shotName(growing, year)}`}
 					</span>
 				</div>
 				<input
@@ -110,7 +128,20 @@ export default function App() {
 				</div>
 				<div className="options">
 					<label>
-						<input type="checkbox" checked={turning} onChange={(e) => setTurning(e.target.checked)} />
+						<input
+							type="checkbox"
+							checked={mode === "film"}
+							onChange={(e) => setMode(e.target.checked ? "film" : "free")}
+						/>
+						film
+					</label>
+					<label>
+						<input
+							type="checkbox"
+							checked={turning}
+							disabled={mode === "film"}
+							onChange={(e) => setTurning(e.target.checked)}
+						/>
 						turn the camera
 					</label>
 					<button type="button" onClick={() => stage.current?.regrow()}>

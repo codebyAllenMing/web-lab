@@ -322,6 +322,136 @@ growth and then one year, no sound.
   falling leaves, petals and snow compress badly.
 - Seen in the video: for a second or two around 0.78 the fallen leaves still show while the snow covers the ground.
 
+## Film, stage 1: post-processing and the sky's light
+
+Asked for after closing: camera work, light and post-processing so that it plays like a short film, as a "film mode"
+next to the current controls ("free mode"). Rules kept from the start: camera, focus, light and every post value are
+functions of the year (and the growth time), with no state from frame to frame; the loop has no seam; the video export
+renders the film. Three stages; this one builds the post-processing chain and the environment light. Both apply in
+free mode too; `?post=0` gives the pipeline as it was, for comparing.
+
+### The chain (`scene/post.ts`)
+
+- The scene → its own 4× MSAA target in HDR → copied (`TexturePass`) into the composer's plain buffer → three.js's
+  `UnrealBloomPass` → one closing pass: ACES (moved from `renderer.toneMapping`), vignette, sRGB, a fixed dither.
+  Rendering into a render target, three.js skips each material's tone mapping and colour space chunks, so the target
+  holds linear light and no shader needed changing.
+- Fog was wrong before, and the fix came free: three.js applies `fog_fragment` after `tonemapping_fragment` and
+  `colorspace_fragment`, so on the canvas the linear fog colour was mixed into display values. That was the bright
+  stripe along the horizon. In the HDR target fog mixes in linear light; the stripe is gone.
+- `UnrealBloomPass` sets the high-pass `smoothWidth` to 0.01: a hard edge, anything just over the threshold blooms at
+  full strength. Set to 1 here: bloom starts at 1.0 and is full at 2.0.
+- What exceeds 1, read back from a half-float render of the scene alone (`Stage.hdr`, 1400 × 900): spring, summer and
+  autumn peak at 0.72 to 1.0 (one pixel of 1.1 in spring); winter snow just under 1. Only these are brighter:
+  - the glow of the growing tips, now 3 × its colour (luminance about 2): 0.4 % of the pixels while it grows;
+  - a sun disc added to the sky (radius 0.009 rad, 12 × the sunlight) with a glow around it (`AUREOLE`), peak 14.7.
+    The default camera never faces the sun: when it is low (winter), the turning camera has its back to it. Seen by
+    dragging the view round in winter.
+  - snowflakes, see below.
+- Snowflakes were drawn without tone mapping on the canvas: pure white. Through ACES, white 1.0 becomes 226 of 255
+  against a winter sky of about 205, and the flakes all but vanished. At 1.25 they read again (ACES 231) and bloom only
+  a little (a tenth, by the soft knee). Still fainter than before; at 1.4 every flake had a halo.
+- Growth glow at 4 × turned white under ACES; at 3 × it stays green-yellow.
+
+### The environment light (`scene/environment.ts`)
+
+- The sky's own shader (`createSkyMaterial` in `landscape.ts`, now with the disc, the glow, a colour below the
+  horizon and a scale) is rendered by a `CubeCamera` into a cube target and turned into a PMREM, set as
+  `scene.environment`. It replaces the hemisphere light for the wood and the ground. The foliage keeps its own light
+  model (crown grid, bounce, transmission), which reads sky and ground colours from uniforms as before.
+- Brightness and colour: the displayed sky is far bluer than the pale sky-light colour the hemisphere light needs (see
+  KNOWLEDGE: zenith blue times green grass is black). So the environment's sky is scaled per channel until its
+  cosine-weighted average over the upper half (integrated on the CPU, 24 × 48 directions, same formula as the shader)
+  equals the hemisphere's sky light × intensity / π; below the horizon it is the ground colour × intensity / π. It adds
+  direction (brighter horizon, warmer toward the sun), not a new overall level. Measured on screen: lit grass within a
+  few levels (the vignette accounts for most of it); summer grass in the crown's shade about +9, +7, +14 (RGB),
+  slightly brighter and cooler, from the environment's specular term and the wide roughness-1 lobe.
+- Only when the sky has changed: walking the year in 6000 steps, a new key starts wherever any sky colour (gamma
+  encoded) or intensity has moved more than 1.5 / 255 from the last key, or the sun more than that in radians. 392
+  keys a year, about 6.5 a second while playing, 1.5 to 1.9 ms each (cube 256 + PMREM, GPU waited for). A frame uses
+  the last key at or before its year, so a still is still a function of the year alone.
+- First version: `PMREMGenerator.fromScene` per key. It allocates a new target every call, and a new texture on
+  `scene.environment` sends every standard material through a program change: one frame in 300 took 100 ms while
+  playing. Now one cube target and one PMREM target are made once and written again (`fromCubemap(cube, target)`;
+  the type declarations ask for a cube target, three.js takes the 2D one it returned). 4800 frames played across four
+  seasons at DPR 1 and 2: none above 16.8 ms.
+
+### Cost
+
+Measured as in step 6 (headless Chrome, M2, seed 1, 1400 × 900 CSS pixels, back to back with a 1-pixel `readPixels`),
+median / p95 in ms, the old pipeline measured again in the same session:
+
+| moment | before, DPR 1 | after, DPR 1 | before, DPR 2 | after, DPR 2 |
+|---|---|---|---|---|
+| spring, 0.12 | 4.2 / 5.2 | 4.8 / 7.4 | 6.9 / 7.7 | 11.3 / 17.5 |
+| summer, 0.36 | 4.5 / 5.1 | 4.5 / 9.1 | 7.7 / 8.8 | 10.4 / 20.7 |
+| autumn, 0.60 | 4.8 / 5.1 | 4.5 / 8.7 | 7.7 / 8.2 | 10.8 / 22.2 |
+| winter, 0.86 | 4.0 / 4.3 | 3.7 / 7.7 | 6.5 / 7.3 | 9.4 / 16.8 |
+
+- The p95 is the environment: the bench steps 0.0002 years a frame and crosses about ten keys in 120 frames.
+- Draw calls 11 → 26 (the chain's full-screen passes and bloom mips are counted too: `renderer.info.autoReset` is off
+  and reset once per frame). Pacing while playing: 16.7 ms median, nothing above 16.8 ms in 4800 frames. The first
+  frame after a `bench` call is always late (100 to 130 ms): the bench blocks the main thread for over a second.
+- How the chain got there (summer, one run each, median ms):
+
+  | chain | DPR 1 | DPR 2 |
+  |---|---|---|
+  | before (`post=0`: canvas MSAA, tone mapped in each material) | 5.7 | 9.0 |
+  | half float, no MSAA, no bloom | 5.0 | 7.3 |
+  | half float, 4× MSAA, no bloom | 6.8 | 16.8 |
+  | half float, no MSAA, bloom | 6.5 | 11.5 |
+  | half float, 4× MSAA, bloom into the composer's MSAA buffer | 10.8 | 29.7 |
+  | R11F_G11F_B10F, 4× MSAA, no bloom | 5.3 | 8.9 |
+  | R11F_G11F_B10F, 4× MSAA scene target, copy, bloom on a plain buffer (kept) | 5.2 | 11.3 |
+
+  Two costs: an MSAA buffer of 8 bytes a sample is stored and resolved every frame (R11F_G11F_B10F is 4 bytes and
+  still holds values above 1), and `UnrealBloomPass` adds its result back onto its input, which on an MSAA buffer is
+  one more full-screen pass and resolve. A bloom of its own could read the resolved scene and leave the adding to the
+  closing pass (saving the copy and that pass); not needed at 11 ms.
+- R11F_G11F_B10F in three.js 0.187: `format: RGBFormat, type: UnsignedInt101111Type`. Asking for it through
+  `internalFormat` with the default RGBA format gave a black picture. It keeps 6 bits of mantissa (5 in blue), hence
+  the dither.
+
+### Checked
+
+- The seam and jumps: 500 moments across the year, panel hidden (`clean=1`), camera not turning. Largest ratio of a
+  neighbour pair to the pairs around it: 1.16 (the old pipeline: 1.18); the seam pair 0.998 → 0: 0.97 (old: 0.92).
+  The 392 environment keys make no jump. A first sweep without `clean=1` showed a jump at the seam: the slider's thumb
+  and the season name in the panel.
+- The video export renders the new chain unchanged (canvas screenshots); a 1 s stretch of the growth checked.
+
+## Film, stage 2: film mode and its shots
+
+- `scene/film.ts`: a list of shots. Each is a move from one pose to another (azimuth around the trunk, distance,
+  height, the point looked at, field of view) over a window of the year, or of the growth in seconds; between shots a
+  hard cut. `placeFilmCamera` sets the camera from the clock alone, so the slider, `?year=` and a video frame land on
+  the same picture. Poses are set for seed 1 (7 m) and scaled by the tree's height.
+- Free mode is unchanged. Film mode (`?mode=film`, a checkbox in the panel) turns the mouse off and keeps the free
+  camera to give back. The panel names the current shot. `pnpm export --mode film` renders it.
+- Shots, by what the tree does: the growth (from the foot of the trunk, out as the twigs come), thaw (across the
+  seam), blossom (close, in the crown), petals (low, looking up), leaves, into the light (under the crown toward the
+  summer sun: leaves lit through, the sun's disc in the gaps), turning (wide), leaves fall (at the ground, the autumn sun
+  in the frame), first snow, winter sun (into the low sun, the shadow toward the camera).
+- The seam is inside a shot: "thaw" runs from 0.93 across year 0 to 0.07, one move. The growth ends on that shot's pose
+  at year 0, so the opening runs into the year without a cut; at seconds 9 the camera does not jump.
+- A move eases half way: half linear, half smoothstep. Fully eased moves stop dead at every cut.
+- Growth: the first pose followed the clock evenly and was a wide shot by 4.5 s. It now holds close until a fifth of
+  the growth, then pulls out (`smoothstep(0.2, 1, t)`).
+- The first "into the light" from 9 m showed the crown as a strip along the bottom and the sun alone in the sky; from
+  6 m under the crown, the leaves are between camera and sun.
+
+### Checked
+
+- 500 moments across the year in film mode, panel hidden. Pairs that straddle a cut are left out of the jump test
+  (`filmCuts`). Outside the cuts the largest ratio of a pair to its neighbours is 1.56, at 0.364: the summer sun
+  going behind leaves, its bloom gone in a third of a second, which is the shot doing what it should. Next 1.34, then
+  1.14. The seam pair 0.998 → 0: 0.97 × its neighbours; year 0 and year 1 identical.
+- Video: `pnpm export --mode film`, 2070 frames in 20 min (the free camera's took 7.4 min: close shots fill the frame
+  with leaves and petals), 249 MB at CRF 18. The first full run stopped part way with an error whose message was
+  cut off by `tail`; a second run went through, and the cause was not found.
+- A trap in that test: `setYear(0.42)` stores `((0.42 % 1) + 1) % 1` = 0.41999…, which is still the shot before the cut
+  at 0.42. Cuts at round years land one sample late; the pair after the cut looked like a jump of 46 ×.
+
 ## Current files (frontend/src)
 
 Steps 2 and 3 name files that later steps replaced: `looks.ts` became `scene/seasons.ts` (light and colour per
@@ -331,7 +461,10 @@ shader for leaves, blossoms and petals) and `scene/timetable.worker.ts`.
 
 - `stage.ts`: renderer, camera, the clock, growth, turning, the render loop, `bench`.
 - `scene/tree.ts`, `scene/tree-geometry.ts`: the tree as data, then tubes (with `aPath`, `aCenter`) and twig lines.
-- `scene/bark.ts`: wood, snow on it, the opening growth. `scene/landscape.ts`: sky and ground.
+- `scene/bark.ts`: wood, snow on it, the opening growth. `scene/landscape.ts`: sky (its shader also lights the
+  scene) and ground. `scene/environment.ts`: the sky as `scene.environment`, redone at fixed keys.
+- `scene/post.ts`: HDR target, bloom, tone mapping, vignette.
+- `scene/film.ts`: film mode, the shot list and the camera at any moment.
 - `scene/crown-light.ts`: the light grid. `scene/textures.ts`: canvas pictures. `scene/snowfall.ts`: flakes.
 - `scene/sizes.ts`: quad sizes and blocking areas shared with the worker. `scene/random.ts`: seeded streams, `hash01`.
 - `../scripts/export-video.mjs`: the video export (`pnpm export`).

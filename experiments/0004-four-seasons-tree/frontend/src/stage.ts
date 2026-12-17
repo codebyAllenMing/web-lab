@@ -6,9 +6,11 @@ import {
 	ACESFilmicToneMapping,
 	type BufferGeometry,
 	Color,
+	DataUtils,
 	DirectionalLight,
 	Fog,
 	Group,
+	HalfFloatType,
 	HemisphereLight,
 	InstancedBufferAttribute,
 	InstancedMesh,
@@ -22,6 +24,7 @@ import {
 	Vector2,
 	Vector3,
 	WebGLRenderer,
+	WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createBark, GROW_TIP } from "@/scene/bark";
@@ -41,7 +44,10 @@ import {
 	type FoliageKind,
 	updateFoliage,
 } from "@/scene/foliage-material";
-import { createGround, createSky } from "@/scene/landscape";
+import { createSkyEnvironment } from "@/scene/environment";
+import { filmCuts, placeFilmCamera } from "@/scene/film";
+import { AUREOLE, createGround, createSky } from "@/scene/landscape";
+import { createPost } from "@/scene/post";
 import { createEnvironment, environmentAt } from "@/scene/seasons";
 import { quads, SNOWFLAKES } from "@/scene/sizes";
 import { createSnowfall, type Snowfall } from "@/scene/snowfall";
@@ -83,6 +89,25 @@ export type BenchResult = {
 	/** Milliseconds per frame waiting for the GPU to finish (a 1-pixel readPixels after each): the real cost. */
 	fullMedian: number;
 	fullP95: number;
+	/** Rendering the environment from the sky: keys per year, and milliseconds per render (GPU finished). */
+	envKeys: number;
+	envMedian: number;
+};
+
+export type HdrResult = {
+	/** Linear-light luminance of the current frame before tone mapping. */
+	max: number;
+	p999: number;
+	/** Share of the pixels above 1, which the bloom takes. */
+	overOne: number;
+};
+
+/** Free: the camera turns with the year and follows the mouse. Film: the shot list decides it (scene/film.ts). */
+export type CameraMode = "free" | "film";
+
+export type StageOptions = {
+	/** HDR rendering with bloom, tone mapping and vignette at the end, and the sky's environment light. */
+	post: boolean;
 };
 
 export type Stage = {
@@ -95,6 +120,9 @@ export type Stage = {
 	setPlaying: (playing: boolean) => void;
 	/** The camera turns once around the tree per year. */
 	setTurning: (turning: boolean) => void;
+	setMode: (mode: CameraMode) => void;
+	/** Years at which film mode cuts, for measuring. */
+	filmCuts: () => number[];
 	/**
 	 * One timeline for a video: seconds from the first growth, `GROW_SECONDS` of growth and then the year. Pauses
 	 * the clock, so every frame of an export is exactly the moment asked for.
@@ -104,6 +132,8 @@ export type Stage = {
 	isReady: () => boolean;
 	/** Measurement (step 6): renders frames back to back at a moment of the year; see BenchResult. */
 	bench: (year: number, frames: number) => BenchResult;
+	/** Measurement: the HDR luminance of the frame as it is now. */
+	hdr: () => HdrResult;
 	dispose: () => void;
 };
 
@@ -111,6 +141,12 @@ export type Stage = {
 export const GROW_SECONDS = 9;
 /** Seconds over which the glow of new growth fades once the tree is grown. */
 const GLOW_FADE_SECONDS = 1.5;
+/** Brightness of the growing tips in HDR: above the bloom's threshold of 1. */
+const GLOW_HDR = 3;
+/** Radiance of the sun's disc relative to the sunlight: far above 1, so it blooms. */
+const SUN_DISC = 12;
+/** Snowflakes in HDR: white enough after ACES to stand out against a winter sky, and only just over the threshold. */
+const FLAKE_HDR = 1.25;
 
 const kinds = {
 	leaf: {
@@ -158,10 +194,15 @@ export function createStage(
 	container: HTMLElement,
 	onStats: (stats: StageStats) => void,
 	onYear: (year: number, growing: boolean) => void,
+	options: StageOptions = { post: true },
 ): Stage {
-	const renderer = new WebGLRenderer({ antialias: true });
+	const { post: usePost } = options;
+	// With post-processing the scene is antialiased in its HDR target, and tone mapped at the end of the chain.
+	const renderer = new WebGLRenderer({ antialias: !usePost });
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-	renderer.toneMapping = ACESFilmicToneMapping;
+	if (!usePost) renderer.toneMapping = ACESFilmicToneMapping;
+	// Several renders per frame with post-processing: count them all.
+	renderer.info.autoReset = false;
 	renderer.shadowMap.enabled = true;
 	renderer.shadowMap.type = PCFShadowMap;
 	container.appendChild(renderer.domElement);
@@ -174,8 +215,9 @@ export function createStage(
 	const ground = createGround();
 	scene.add(sky, ground);
 
+	// Without post-processing the hemisphere light, as before; with it the environment from the sky replaces it.
 	const hemi = new HemisphereLight();
-	scene.add(hemi);
+	if (!usePost) scene.add(hemi);
 	const sun = new DirectionalLight();
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(4096, 4096);
@@ -198,7 +240,15 @@ export function createStage(
 	controls.minDistance = 2;
 	controls.maxDistance = 60;
 
-	const bark = createBark();
+	const post = usePost ? createPost(renderer, scene, camera) : null;
+	const skyEnvironment = usePost ? createSkyEnvironment(renderer, scene) : null;
+	const draw = () => {
+		renderer.info.reset();
+		if (post) post.render();
+		else renderer.render(scene, camera);
+	};
+
+	const bark = createBark(usePost ? GLOW_HDR : 1);
 	const textures = {
 		leaf: createLeafTexture(),
 		blossom: createBlossomTexture(),
@@ -293,6 +343,10 @@ export function createStage(
 	let last: number | null = null;
 	let lastReported = -1;
 	let lastYearForCamera = 0;
+	let mode: CameraMode = "free";
+	let treeHeight = 7;
+	// The free camera while film mode has it, to give back.
+	const freeCamera = { position: new Vector3(), target: new Vector3(), fov: 40 };
 
 	const startGrowth = () => {
 		growing = true;
@@ -325,8 +379,9 @@ export function createStage(
 		trunk.customDepthMaterial = bark.depthMaterial;
 		treeGroup.add(trunk, new LineSegments(twigs, bark.twigMaterial));
 		controls.target.set(0, tree.height * 0.45, 0);
+		treeHeight = tree.height;
 
-		snowfall = createSnowfall(SNOWFLAKES, seed, textures.flake);
+		snowfall = createSnowfall(SNOWFLAKES, seed, textures.flake, usePost ? FLAKE_HDR : 1);
 		scene.add(snowfall.points);
 
 		ready = false;
@@ -375,6 +430,14 @@ export function createStage(
 		const skyUniforms = (sky.material as ShaderMaterial).uniforms;
 		skyUniforms.uZenith.value.copy(env.zenith);
 		skyUniforms.uHorizon.value.copy(env.horizon);
+		skyUniforms.uBelow.value.copy(env.horizon);
+		skyUniforms.uSunDirection.value.copy(env.sunDirection);
+		if (usePost) {
+			const sunlight = env.sunIntensity / Math.PI;
+			skyUniforms.uAureole.value.copy(env.sunColor).multiplyScalar(AUREOLE * sunlight);
+			skyUniforms.uDisc.value.copy(env.sunColor).multiplyScalar(SUN_DISC * env.sunIntensity);
+		}
+		skyEnvironment?.update(year);
 		(ground.material as MeshStandardMaterial).color.copy(env.ground);
 		hemi.color.copy(env.skyLight);
 		hemi.groundColor.copy(env.ground);
@@ -409,9 +472,37 @@ export function createStage(
 		camera.position.copy(controls.target).add(offset);
 	};
 
+	const placeCamera = () => {
+		if (mode === "film") {
+			placeFilmCamera(camera, treeHeight, growing, growSeconds, GROW_SECONDS, year);
+			lastYearForCamera = year;
+			return;
+		}
+		turnCamera();
+		controls.update();
+	};
+
+	const setMode = (next: CameraMode) => {
+		if (next === mode) return;
+		if (next === "film") {
+			freeCamera.position.copy(camera.position);
+			freeCamera.target.copy(controls.target);
+			freeCamera.fov = camera.fov;
+		} else {
+			camera.position.copy(freeCamera.position);
+			controls.target.copy(freeCamera.target);
+			camera.fov = freeCamera.fov;
+			camera.updateProjectionMatrix();
+			lastYearForCamera = year;
+		}
+		mode = next;
+		controls.enabled = next === "free";
+	};
+
 	const resize = () => {
 		const { clientWidth: w, clientHeight: h } = container;
 		renderer.setSize(w, h, false);
+		post?.setSize(w, h, renderer.getPixelRatio());
 		camera.aspect = w / h;
 		camera.updateProjectionMatrix();
 	};
@@ -438,10 +529,9 @@ export function createStage(
 		const front = smoothstep(0, 1, growSeconds / GROW_SECONDS) * (1 + GROW_TIP);
 		bark.setGrowth(growing || glowSeconds < GLOW_FADE_SECONDS ? front : 2, 1 - glowSeconds / GLOW_FADE_SECONDS);
 
+		placeCamera();
 		applyYear();
-		turnCamera();
-		controls.update();
-		renderer.render(scene, camera);
+		draw();
 		if (Math.abs(year - lastReported) > 0.002 || growing) {
 			lastReported = year;
 			onYear(year, growing);
@@ -465,8 +555,10 @@ export function createStage(
 				// One frame of time apart (at 80 frames a second), so nothing is cached between them.
 				year = (at + i * 0.0002) % 1;
 				const start = performance.now();
+				// Free mode keeps the camera still while measuring, as in step 6; film mode follows its shots.
+				if (mode === "film") placeCamera();
 				applyYear();
-				renderer.render(scene, camera);
+				draw();
 				if (sync) wait();
 				times.push(performance.now() - start);
 			}
@@ -476,21 +568,61 @@ export function createStage(
 		const submit = run(false);
 		wait();
 		const full = run(true);
+		// Read before measuring the environment, whose renders would be counted too.
+		const { calls: drawCalls, triangles } = renderer.info.render;
+		const envTimes: number[] = [];
+		for (let i = 0; i < 20 && skyEnvironment; i++) {
+			const start = performance.now();
+			skyEnvironment.force((at + i * 0.01) % 1);
+			renderer.setRenderTarget(null);
+			wait();
+			envTimes.push(performance.now() - start);
+		}
+		envTimes.sort((a, b) => a - b);
 		const size = renderer.getDrawingBufferSize(drawingSize);
 		const result: BenchResult = {
 			year: at,
 			frames,
 			width: size.x,
 			height: size.y,
-			drawCalls: renderer.info.render.calls,
-			triangles: renderer.info.render.triangles,
+			drawCalls,
+			triangles,
 			submitMedian: submit[Math.floor(frames / 2)],
 			fullMedian: full[Math.floor(frames / 2)],
 			fullP95: full[Math.floor(frames * 0.95)],
+			envKeys: skyEnvironment?.keys ?? 0,
+			envMedian: envTimes.length ? envTimes[envTimes.length >> 1] : 0,
 		};
 		year = saved.year;
 		playing = saved.playing;
 		return result;
+	};
+
+	// The scene alone into a half-float target, read back: what reaches the bloom's threshold.
+	const hdr = (): HdrResult => {
+		const size = renderer.getDrawingBufferSize(drawingSize);
+		const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType });
+		renderer.setRenderTarget(target);
+		renderer.render(scene, camera);
+		const data = new Uint16Array(size.x * size.y * 4);
+		renderer.readRenderTargetPixels(target, 0, 0, size.x, size.y, data);
+		renderer.setRenderTarget(null);
+		target.dispose();
+		const luminance = new Float32Array(size.x * size.y);
+		let over = 0;
+		for (let i = 0; i < luminance.length; i++) {
+			const r = DataUtils.fromHalfFloat(data[i * 4]);
+			const g = DataUtils.fromHalfFloat(data[i * 4 + 1]);
+			const b = DataUtils.fromHalfFloat(data[i * 4 + 2]);
+			luminance[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			if (luminance[i] > 1) over++;
+		}
+		luminance.sort();
+		return {
+			max: luminance[luminance.length - 1],
+			p999: luminance[Math.floor(luminance.length * 0.999)],
+			overOne: over / luminance.length,
+		};
 	};
 
 	return {
@@ -507,6 +639,8 @@ export function createStage(
 		setTurning: (next) => {
 			turning = next;
 		},
+		setMode,
+		filmCuts: () => [...filmCuts],
 		setTimeline: (seconds) => {
 			playing = false;
 			if (seconds < GROW_SECONDS) {
@@ -524,6 +658,7 @@ export function createStage(
 		},
 		isReady: () => ready,
 		bench,
+		hdr,
 		dispose: () => {
 			renderer.setAnimationLoop(null);
 			worker.terminate();
@@ -537,6 +672,8 @@ export function createStage(
 				(mesh.material as ShaderMaterial | MeshStandardMaterial).dispose();
 			}
 			bark.dispose();
+			post?.dispose();
+			skyEnvironment?.dispose();
 			for (const d of [
 				...Object.values(textures),
 				...Object.values(geometries),
