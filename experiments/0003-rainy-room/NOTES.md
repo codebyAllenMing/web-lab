@@ -235,8 +235,9 @@ How:
   the body turns only as far as it has risen (`_fit`): it lifts its head as it pushes off, and levels out as it comes
   down on its fore paws.
 - **Walking follows a curve** that leaves along the heading of the key before and arrives along the heading of the
-  key after; the heading is the direction of the curve, so the cat no longer crabs. The second walk now starts at 40
-  degrees, turned while it gets up, instead of 12: from 12 the curve would swing wide.
+  key after; the heading is the direction of the curve, so the cat no longer crabs. (The second walk first started at
+  40 degrees, turned while the cat got up; since the stretch below it starts at 6, which the curve allows: it passes the
+  round table at 0.57 m from its middle.)
 - **Size changes only while the cat stays in one place**: it shrinks while it stands up and turns on the sill (10.0 to
   11.6 s) and grows while it sits down there (50.8 to 51.6 s), by time, not by height. So it is already small for a
   moment on the sill before it jumps. Scaling is about its place, so its paws shift up to 2 cm meanwhile.
@@ -261,3 +262,17 @@ Second stage, the paws (`_paws`):
   (before: 2.2 cm at 15.8 s, from the old small steps of the turn).
 
 The ambience (`out/audio/day.wav`) and the whole videos must be made again to follow the new landing times.
+
+The stretch, redone:
+
+- It read as leaning forward: the chest 11 cm up, fore legs propped at a slant, the head as high as the chest, and the
+  fore paws sliding 13 cm forward along the floor while the body went down.
+- Now the chest is 7 cm up, the fore legs lie flat along the floor (0.208 m from shoulder to paw, both bones 0.210),
+  the rump is higher, the head is down between the paws and the eyes half shut. The fore paws step out one after the
+  other, then the body pulls back; held for 0.8 s with the rump pushing back and trembling; on getting up the paws
+  step back. No paw slides (up to 0.02 m/s, the hind paws as the body shifts).
+- Times: up from lying 44.5 to 45.0, down to 45.7, held to 46.5, up to 46.9; the walk to the bed takes 1.7 s instead
+  of 1.9 (up to 0.57 m/s) and ends at 48.6.
+- Not possible without changing `shape`: a sagging back. The body is one capsule from pelvis to chest, so the back
+  stays straight; a joint in the middle of it would change every pose of the cat and empty the cache.
+- Left as it was: getting up from lying, the fore paws slide back about 10 cm (up to 0.2 m/s).

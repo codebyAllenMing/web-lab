@@ -30,7 +30,9 @@ POSES = {
     "lie": _pose((-0.090, 0.078), (0.065, 0.082), (0.150, 0.162, 0.040), (0.42, -0.04, 0.90), (0.200, 0.016), (-0.030, 0.016), _TAIL_ROUND, 1.0, 0.036, 0.070),
     "sleep": _pose((-0.090, 0.078), (0.065, 0.080), (0.176, 0.076, 0.050), (0.52, -0.16, 0.84), (0.200, 0.016), (-0.030, 0.016), _TAIL_ROUND, 1.0, 0.036, 0.070),
     "stand": _pose((-0.112, 0.208), (0.085, 0.202), (0.172, 0.282, 0.0), (0.98, -0.10, 0.14), (0.095, 0.014), (-0.128, 0.014), _TAIL_UP, 0.80),
-    "stretch": _pose((-0.112, 0.212), (0.070, 0.108), (0.165, 0.135, 0.0), (0.95, 0.20, 0.25), (0.225, 0.014), (-0.135, 0.014), _TAIL_UP, 0.80),
+    # chest low, fore legs flat along the floor, rump high, the back sagging, the head down between the paws
+    "stretch": _pose((-0.128, 0.226), (0.048, 0.070), (0.168, 0.092, 0.0), (0.95, 0.28, 0.10), (0.265, 0.014),
+                     (-0.132, 0.014), _TAIL_UP, 0.80),
     "crouch": _pose((-0.092, 0.112), (0.070, 0.128), (0.150, 0.215, 0.0), (0.90, 0.42, 0.05), (0.095, 0.014), (-0.050, 0.014), _TAIL_LOW, 0.88),
     "leap": _pose((-0.125, 0.130), (0.080, 0.205), (0.165, 0.275, 0.0), (0.97, 0.15, 0.0), (0.205, 0.165), (-0.275, 0.030), ((-0.19, 0.10, 0), (-0.24, 0.08, 0), (-0.29, 0.07, 0), (-0.34, 0.07, 0), (-0.39, 0.09, 0)), 0.80),
     "drop": _pose((-0.115, 0.215), (0.080, 0.145), (0.160, 0.205, 0.0), (0.92, -0.38, 0.0), (0.175, 0.020), (-0.140, 0.085), _TAIL_UP, 0.80),
@@ -140,8 +142,8 @@ KEYS = [
     (11.75, "drop", (1.70, SILL + 0.02, 4.45), -96, ""), (12.1, "drop", (1.62, 0.492, 3.98), -98, 0.01), (12.3, "crouch", BED, -100, ""), (12.7, "stand", EDGE, -104, ""),
     (13.0, "crouch", EDGE, -106, ""), (13.15, "drop", (1.57, 0.50, 3.66), -107, ""), (13.5, "drop", (1.46, 0.0, 3.16), -110, 0.01), (13.7, "crouch", FOOT, -112, ""),
     (14.0, "stand", FOOT, -114, ""), (15.8, "stand", (1.12, 0.0, 2.45), -112, "walk"), (16.7, "stand", REST, 6, ""), (17.5, "lie", REST, 6, ""), (18.4, "lie", REST, 6, ""),
-    (19.8, "sleep", REST, 6, ""), (43.0, "sleep", REST, 6, ""), (43.9, "lie", REST, 6, ""), (44.5, "lie", REST, 6, ""), (45.1, "stand", REST, 6, ""), (45.6, "stretch", REST, 6, ""),
-    (46.2, "stretch", REST, 6, ""), (46.6, "stand", REST, 40, ""), (48.5, "stand", FOOT, 68, "walk"), (48.8, "crouch", FOOT, 74, ""), (49.0, "crouch", FOOT, 75, ""),
+    (19.8, "sleep", REST, 6, ""), (43.0, "sleep", REST, 6, ""), (43.9, "lie", REST, 6, ""), (44.5, "lie", REST, 6, ""), (45.0, "stand", REST, 6, ""), (45.7, "stretch", REST, 6, ""),
+    (46.5, "stretch", REST, 6, ""), (46.9, "stand", REST, 6, ""), (48.6, "stand", FOOT, 68, "walk"), (48.85, "crouch", FOOT, 74, ""), (49.0, "crouch", FOOT, 75, ""),
     (49.1, "leap", (1.47, 0.08, 3.22), 75, ""), (49.5, "leap", (1.59, 0.50, 3.80), 77, 0.48), (49.65, "crouch", BED, 78, ""), (50.2, "crouch", (1.65, 0.492, 4.08), 80, ""),
     (50.3, "leap", (1.66, 0.57, 4.15), 82, ""), (50.62, "leap", (1.70, SILL, 4.50), 86, 0.43), (50.8, "crouch", SEAT, 88, ""), (51.6, "sit", SEAT, 90, ""), (60.0, "sit", SEAT, 90, ""),
 ]
@@ -312,6 +314,19 @@ def state(second: float, blinks=(), ears=(), flicks=()) -> State:
                 return p0 + (p1 - p0) * far / total, h0 + (h1 - h0) * far / total
             for leg, paw in _paws(total, at, total / max(round(total / 0.12), 1), total * ease, joints * size).items():
                 joints[AT[leg]] = (paw - place) @ _axes(heading).T / size
+        elif {name0, name1} == {"stand", "stretch"}:             # fore paws step out first, then the body pulls back
+            down = name1 == "stretch"
+            body = smoothstep(0.25, 1, k) if down else smoothstep(0, 0.75, k)
+            joints = POSES[name0] + (POSES[name1] - POSES[name0]) * float(body)
+            steps = ((("fore near", 0.0, 0.45), ("fore far", 0.2, 0.65)) if down
+                     else (("fore near", 0.35, 0.8), ("fore far", 0.55, 1.0)))
+            for leg, a, b in steps:
+                step = float(np.clip((k - a) / (b - a), 0, 1))
+                move = (POSES[name1] - POSES[name0])[AT[leg]] * float(smoothstep(0, 1, step))
+                joints[AT[leg]] = POSES[name0][AT[leg]] + move + [0, 0.03 * np.sin(np.pi * step), 0]
+    if name0 == name1 == "stretch":                              # held: the rump pushes back and trembles a little
+        hold = float(np.sin(np.pi * k))
+        joints[AT["pelvis"]] += [-0.012 * hold, 0.006 * hold + 0.003 * hold * np.sin(2 * np.pi * 4 * (second - t0)), 0]
     if ground is not None:                       # paws on the ground: the body turns only as far as it has risen
         joints = _fit(joints, pitch, place[1] - ground)
         place[1] = max(place[1], ground + _clear(joints))
@@ -332,4 +347,6 @@ def state(second: float, blinks=(), ears=(), flicks=()) -> State:
     eyes = 2 if lid > 0.5 else 1 if lid > 0 else 0
     if 18.0 < second < 43.9:                                     # heavy lids, then sleep
         eyes = 1 if second < 19.4 or second > 43.3 else 2
+    if name0 == name1 == "stretch":
+        eyes = max(eyes, 1)
     return State(joints, place, heading, ear, eyes, size)
