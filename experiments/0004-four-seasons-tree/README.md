@@ -13,7 +13,13 @@ colours, snow. Learn how one number per frame can drive tens of thousands of thi
 
 ## How to run
 
-Nothing to run yet. Planned: Vite, TypeScript and three.js in `frontend/`, on https://localhost:30004/.
+```
+cd frontend
+pnpm install
+pnpm dev        # https://localhost:30004/  (?seed=N picks the tree, ?look=bare|summer the still)
+```
+
+Drag to turn the camera, scroll to zoom. The arrows next to the seed step through trees.
 
 ## Conclusion
 
@@ -21,5 +27,5 @@ Not reached yet.
 
 ## Status
 
-In progress: the idea and the method are written down in `NOTES.md`, no code yet. Next: the bare tree, then one still of
-summer.
+In progress: steps 1 and 2 done: the bare tree, and one still of summer (about 53,000 leaves, 7 draw calls, 270k
+triangles). Waiting for a judgement of summer. Next: stills of spring, autumn and winter.
