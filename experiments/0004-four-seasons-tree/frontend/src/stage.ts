@@ -70,6 +70,21 @@ export type StageStats = {
 	triangles: number;
 };
 
+export type BenchResult = {
+	year: number;
+	frames: number;
+	width: number;
+	height: number;
+	/** Draw calls and triangles of one frame, the shadow pass included. */
+	drawCalls: number;
+	triangles: number;
+	/** Milliseconds to set the uniforms and hand the frame to WebGL, without waiting for the GPU. */
+	submitMedian: number;
+	/** Milliseconds per frame waiting for the GPU to finish (a 1-pixel readPixels after each): the real cost. */
+	fullMedian: number;
+	fullP95: number;
+};
+
 export type Stage = {
 	/** A new tree; it grows first unless `grow` is false. */
 	setSeed: (seed: number, grow: boolean) => void;
@@ -80,6 +95,10 @@ export type Stage = {
 	setPlaying: (playing: boolean) => void;
 	/** The camera turns once around the tree per year. */
 	setTurning: (turning: boolean) => void;
+	/** True once the timetables of the current tree have arrived from the worker. */
+	isReady: () => boolean;
+	/** Measurement (step 6): renders frames back to back at a moment of the year; see BenchResult. */
+	bench: (year: number, frames: number) => BenchResult;
 	dispose: () => void;
 };
 
@@ -232,6 +251,7 @@ export function createStage(
 		foliageGroup.add(mesh);
 	};
 
+	let ready = false;
 	let stats: StageStats | null = null;
 	let statsPending = false;
 
@@ -241,6 +261,7 @@ export function createStage(
 	worker.onmessage = (event: MessageEvent<TimetableResult>) => {
 		const result = event.data;
 		if (result.id !== requestId) return;
+		ready = true;
 		clearGroup(foliageGroup);
 		addTimed(result.leaves, geometries.leaf, materials.leaf, depths.leaf);
 		addTimed(result.blossoms, geometries.blossom, materials.blossom, depths.blossom);
@@ -303,6 +324,7 @@ export function createStage(
 		snowfall = createSnowfall(SNOWFLAKES, seed, textures.flake);
 		scene.add(snowfall.points);
 
+		ready = false;
 		requestId++;
 		worker.postMessage({ id: requestId, seed } satisfies TimetableRequest);
 		if (grow) startGrowth();
@@ -424,6 +446,47 @@ export function createStage(
 		}
 	});
 
+	// Back to back, as KNOWLEDGE.md advises: the frame time an rAF loop reports at light load says little.
+	const bench = (at: number, frames: number): BenchResult => {
+		const gl = renderer.getContext();
+		const pixel = new Uint8Array(4);
+		const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+		const saved = { year, playing };
+		playing = false;
+		const run = (sync: boolean) => {
+			const times: number[] = [];
+			for (let i = 0; i < frames; i++) {
+				// One frame of time apart (at 80 frames a second), so nothing is cached between them.
+				year = (at + i * 0.0002) % 1;
+				const start = performance.now();
+				applyYear();
+				renderer.render(scene, camera);
+				if (sync) wait();
+				times.push(performance.now() - start);
+			}
+			return times.sort((a, b) => a - b);
+		};
+		run(true); // warm up: shaders compiled, buffers uploaded
+		const submit = run(false);
+		wait();
+		const full = run(true);
+		const size = renderer.getDrawingBufferSize(drawingSize);
+		const result: BenchResult = {
+			year: at,
+			frames,
+			width: size.x,
+			height: size.y,
+			drawCalls: renderer.info.render.calls,
+			triangles: renderer.info.render.triangles,
+			submitMedian: submit[Math.floor(frames / 2)],
+			fullMedian: full[Math.floor(frames / 2)],
+			fullP95: full[Math.floor(frames * 0.95)],
+		};
+		year = saved.year;
+		playing = saved.playing;
+		return result;
+	};
+
 	return {
 		setSeed,
 		regrow: startGrowth,
@@ -438,6 +501,8 @@ export function createStage(
 		setTurning: (next) => {
 			turning = next;
 		},
+		isReady: () => ready,
+		bench,
 		dispose: () => {
 			renderer.setAnimationLoop(null);
 			worker.terminate();

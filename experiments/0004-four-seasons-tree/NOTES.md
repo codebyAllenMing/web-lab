@@ -1,6 +1,7 @@
 # NOTES: 0004 four-seasons-tree
 
-For whoever resumes this experiment. Written before any code: what was learned from the source, and the plan.
+For whoever resumes this experiment: the source and the plan (written before any code), then what each step found.
+Later steps supersede earlier ones; the current files are listed at the end.
 
 ## Source studied
 
@@ -275,7 +276,52 @@ panel with the seed and counts.
 - The seam checked again with the camera turning: 0.9995 → 0 differs as much as its neighbours (mean 2.6 of 255; the
   whole picture turns 0.18° a frame).
 
+## Step 6: the seam, frame time, draw calls
+
+Measured on the MacBook Air M2 in headless Chrome (ANGLE on Metal), seed 1, 1400 × 900 CSS pixels, over the DevTools
+protocol with real time. `window.__lab` (development builds only) exposes the stage; `Stage.bench` renders frames
+back to back.
+
+- Draw calls: 11 a frame in every season, the shadow pass included (sky, ground, tube mesh, twig lines, leaves,
+  blossoms, petals, snowflakes; tubes, leaves and blossoms again into the shadow map). Triangles: 615,794, constant:
+  every item is drawn all year, at size 0 when it is not there.
+- Frame cost, back to back with a 1-pixel `readPixels` after each frame (so the GPU has finished), median / p95:
+
+  | moment | DPR 1 (1400 × 900) | DPR 2 (2800 × 1800) |
+  |---|---|---|
+  | spring, 0.12 (blossoms, petals falling) | 4.5 / 5.3 ms | 7.7 / 8.0 ms |
+  | summer, 0.36 | 3.8 / 4.0 ms | 7.4 / 8.6 ms |
+  | autumn, 0.60 (leaves falling) | 4.6 / 5.1 ms | 7.4 / 8.0 ms |
+  | winter, 0.86 (snowfall) | 3.9 / 4.7 ms | 6.2 / 6.6 ms |
+
+  Setting the uniforms and handing a frame to WebGL takes about 0.1 ms: the CPU does nothing per item. Winter, with
+  every leaf and blossom at size 0, still costs 80 % of spring: the vertices of hidden items are not free.
+- Pacing while playing (autumn, 300 frames): median 16.7 ms, the longest 16.8 ms, none above 20 ms, at DPR 1 and 2.
+- The seam and every other moment: 500 screenshots across the year (every 0.002 year = 0.12 s, camera not turning),
+  the 501st at year 1 = 0. No pair of neighbours differs more than 1.22 × the pairs around it, so there is no jump
+  anywhere; the seam pair (0.998 → 0) differs less than its neighbours (0.55 ×). The picture changes most while the
+  autumn leaves fall (34 to 40 s), then while petals fall (12 s), snow arrives (46 s) and melts (58 s, the fastest:
+  about 2 s from snow-covered to bare).
+- `EXT_disjoint_timer_query_webgl2` is available in this Chrome; not needed, since the `readPixels` bench measures
+  the whole frame.
+- Not measured: a real (not headless) browser window with compositing, other machines.
+
+## Current files (frontend/src)
+
+Steps 2 and 3 name files that later steps replaced: `looks.ts` became `scene/seasons.ts` (light and colour per
+season) and `scene/calendar.ts` (the clock and every timing); `leaves.ts`, `leaf-material.ts` and `litter.ts` became
+`scene/foliage.ts` (placement), `scene/timetable.ts` (times, fall, light per item), `scene/foliage-material.ts` (one
+shader for leaves, blossoms and petals) and `scene/timetable.worker.ts`.
+
+- `stage.ts`: renderer, camera, the clock, growth, turning, the render loop, `bench`.
+- `scene/tree.ts`, `scene/tree-geometry.ts`: the tree as data, then tubes (with `aPath`, `aCenter`) and twig lines.
+- `scene/bark.ts`: wood, snow on it, the opening growth. `scene/landscape.ts`: sky and ground.
+- `scene/crown-light.ts`: the light grid. `scene/textures.ts`: canvas pictures. `scene/snowfall.ts`: flakes.
+- `scene/sizes.ts`: quad sizes and blocking areas shared with the worker. `scene/random.ts`: seeded streams, `hash01`.
+
 ## Open questions
 
-- How many leaves are needed for a full crown: about 53,000 quads at 1.7 × leaf size look full. Cost on an M2 not
-  measured yet (step 6).
+- How many leaves are needed for a full crown: about 53,000 quads at 1.7 × leaf size look full. Cost on an M2 is
+  small (step 6): a whole frame of 616k triangles takes 4 to 8 ms.
+- Hidden items are still drawn (winter costs 80 % of spring). Splitting instances by season, or `count` per season,
+  would save GPU time if it is ever needed; at 4 to 8 ms a frame it is not.

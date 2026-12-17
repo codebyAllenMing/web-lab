@@ -34,6 +34,8 @@ export default function App() {
 			setGrowing(g);
 		});
 		stage.current = created;
+		// For measuring from outside (step 6, over the DevTools protocol); not in a production build.
+		if (import.meta.env.DEV) (window as Window & { __lab?: Stage }).__lab = created;
 		return () => {
 			created.dispose();
 			stage.current = null;

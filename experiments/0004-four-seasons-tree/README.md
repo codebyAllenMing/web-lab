@@ -1,9 +1,9 @@
 ---
 title: four-seasons-tree
 date: 2026-12-17
-tags: [typescript, threejs, rendering, animation]
-status: in-progress
-summary:
+tags: [typescript, threejs, react, rendering, animation]
+status: done
+summary: One year number per frame and a timetable per item, computed once, drive 155,000 leaves, blossoms and petals on the GPU at 4 to 8 ms a frame; time-lapse needs its own speeds, and seasons must be timed by what the tree shows.
 ---
 
 ## Goal
@@ -16,8 +16,11 @@ colours, snow. Learn how one number per frame can drive tens of thousands of thi
 ```
 cd frontend
 pnpm install
-pnpm dev        # https://localhost:30004/  (?seed=N the tree; ?year=0.375&play=0 a still; ?grow=0 no opening; ?turn=0)
+pnpm dev        # https://localhost:30004/
 ```
+
+Needs the shared certificate once (`./lab setup` at the repo root). URL parameters: `?seed=N` picks the tree,
+`?year=0.36&play=0` shows a still of that moment, `?grow=0` skips the opening growth, `?turn=0` keeps the camera still.
 
 The tree grows (9 s), then a year of 60 s runs and repeats while the camera turns once around the tree. Drag to turn
 the camera further, scroll to zoom. The panel steps through trees, pauses, moves through the year with a slider,
@@ -25,10 +28,25 @@ jumps to the middle of each season, stops the turning and grows the tree again.
 
 ## Conclusion
 
-Not reached yet.
+It works, and cheaply: 11 draw calls and 4 to 8 ms a frame on an M2 (DPR 1 to 2), a steady 60 fps, about 0.1 ms of
+CPU a frame. The CPU only sets a handful of uniforms from the year; everything else is decided once per tree.
+
+- **A timetable per item.** Each leaf, blossom bunch and petal gets its times (open, turn, let go, gone), its fall
+  and its light once, in a worker, while the tree grows. The vertex shader works out its state at any moment. The
+  leaf on the ground is the one that fell, and a still of any second costs nothing extra.
+- **Growth is a reveal**: the finished tree is uploaded once with each vertex's distance from the root along the
+  branches; a front moves out, the tube narrows to a point behind it, and the shadow uses the same rule.
+- **A seamless loop** follows from one clock: every item's events inside one year, every periodic motion a whole
+  number of cycles per year, the camera one turn per year. A sweep of 500 moments found no jump anywhere.
+- **What took the most correcting was not the GPU but the look**: a summer crown that was a flat blob (light through
+  a grid of the crown, crown normals, light bounced off neighbours), shaded blossoms that turned grey or olive,
+  falling leaves at real speed that became a wall in a 15 s autumn, and seasons timed by quarters when a season is
+  seen by what the tree shows.
+
+Method learned from "Code Sakura" by Arpita Tech AI (a cherry tree in one three.js file, published as a PDF); no
+code was copied. Details, measurements and decisions in `NOTES.md`.
 
 ## Status
 
-In progress: steps 1 to 5 done: the opening growth, the year in motion (60 s a loop without a seam), a time slider and
-a camera that turns with the year (11 draw calls, 616k triangles; the timetables take about 1.8 s in a worker while
-the tree grows). Next: check the seam of the loop again, measure frame time and draw calls.
+Done: all six planned steps. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
+sound. Measured only in headless Chrome on one machine.
