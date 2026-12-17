@@ -58,6 +58,8 @@ code had been copied into 0001; its measurements and method are in the git histo
 - Time a looping year by what is seen, not by equal quarters: a season without events of its own (summer: leaves out → turning) silently takes the gaps of the others. *([0004](experiments/0004-four-seasons-tree))*
 - Finding a jump anywhere in a loop: sample N moments, diff each neighbouring pair, and compare each diff with the median of the diffs around it. Smooth change stays within about 1.2×; a jump stands out by several times. Include last → first. *([0004](experiments/0004-four-seasons-tree))*
 - Hidden instances drawn at scale 0 still cost vertex work: a winter with every leaf hidden cost 80 % of spring. Cheap at 616k triangles (4 to 8 ms a frame on an M2 at DPR 1 to 2), but not free. *([0004](experiments/0004-four-seasons-tree))*
+- Judge character motion by numbers as well as by eye: the speed in the world of a paw while it is on the ground (should be 0) and the vertical acceleration of a leap (should be -9.8 m/s2) turned "it slides" and "it falls in slow motion" into figures to fix and to verify; leaps eased to a standstill at every key read as a dead stop. *([0003](experiments/0003-rainy-room))*
+- Feet that do not slide: plan each footprint in world space (where the paw would stand halfway through its time on the ground, from the body's place and heading at that moment), hold the paw there until it lifts, and join the leg to the body afterwards. Offsets reckoned in the body's frame only stay put while the body goes straight at a steady speed: starting, stopping and turning all slide. *([0003](experiments/0003-rainy-room))*
 
 ## Audio
 
