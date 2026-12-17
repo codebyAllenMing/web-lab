@@ -25,6 +25,10 @@ code had been copied into 0001; its measurements and method are in the git histo
 - The frame time an rAF loop reports at light load can be several times the back-to-back cost of the same frames (cause not identified); measure with a continuous bench and do not extrapolate from a light setting. *([0001](experiments/0001-point-splat-renderer))*
 - `vite.config.ts`: read `infra/certs/` only when `command === "serve"`, resolved from `import.meta.url`, so `pnpm build` does not depend on the certificate. *([0001](experiments/0001-point-splat-renderer))*
 - When an effect owns a render loop or an `AudioContext`, React `StrictMode` builds and tears it down twice in dev; both experiments removed it. *([0001](experiments/0001-point-splat-renderer), audio-clock-sync, removed)*
+- Measure WebGL frame cost back to back with a 1-pixel `readPixels` after each frame, so the GPU has finished; the CPU submit time alone (0.1 ms here) says nothing about the GPU. *([0004](experiments/0004-four-seasons-tree))*
+- Heavy setup off the main thread: a Vite 8 module worker rebuilt the same seeded data from the seed and returned transferred typed arrays (1.8 s of work) while an opening animation ran smoothly. *([0004](experiments/0004-four-seasons-tree))*
+- Alpha to coverage on cut-out leaves drew a pale rim around every dark leaf in Chrome on ANGLE Metal; a hard `discard` below alpha 0.5 does not. *([0004](experiments/0004-four-seasons-tree))*
+- three.js 0.187 keeps shadow maps in depth textures: a custom `customDepthMaterial` only needs the right positions and `discard`, no packed depth output. `PCFSoftShadowMap` was removed (falls back to `PCFShadowMap` with a warning). *([0004](experiments/0004-four-seasons-tree))*
 
 ## Rendering
 
@@ -46,6 +50,14 @@ code had been copied into 0001; its measurements and method are in the git histo
 - A dot-matrix mask composited in sRGB (browser canvas) lets through less light than in linear (0.57 against 0.65 for the same mask): the brightness compensation cannot be shared. *([0002](experiments/0002-numpy-beach-renderer))*
 - Many lamps and a changing hour with a fixed camera: trace once, without colour, how much each point gets from every light, then recombine per frame with colours and factors; only a light that moves needs new shadow rays (a whole day with seven lamps at 270x480: about 0.24 s a frame). *([0003](experiments/0003-rainy-room))*
 - A moving figure in a pre-traced scene: trace each pose only in its own rectangle, cache it, and tie the random numbers to the camera's rays instead of the layer, or the grain flickers from pose to pose. *([0003](experiments/0003-rainy-room))*
+- Many animated items on the GPU: give each one its timetable once (when it appears, changes, falls, goes; its motion parameters) as instance attributes, and derive its state in the vertex shader from one clock uniform. 155,000 leaves, blossoms and petals cost about 0.1 ms of CPU a frame, and a still of any moment is free. *([0004](experiments/0004-four-seasons-tree))*
+- Growth as a reveal: upload the finished mesh with each vertex's path distance from the root, move a front uniform, discard beyond it, and pull vertices just behind it toward the centre of their ring for a pointed tip instead of an open cut. Give the shadow the same rule (`customDepthMaterial`). *([0004](experiments/0004-four-seasons-tree))*
+- Dense foliage that is not a flat blob: light per item from a CPU grid of the crown (march toward the sun and a few sky directions, `exp(-depth)`), normals leaning to a crown-shaped ellipsoid, and the skylight that cannot reach an item arriving tinted by albedo squared (light bounced off its neighbours). Without that last term, pale colours in shade turn grey. *([0004](experiments/0004-four-seasons-tree))*
+- A hemisphere light needs a pale sky-light colour, not the zenith colour: in linear RGB a saturated blue times a green ground is nearly zero, and every shadow turns black. *([0004](experiments/0004-four-seasons-tree))*
+- Time-lapse and falling things: the share of items in the air is about fall time ÷ the window in which they let go. At real speeds a 15 s autumn became a wall of leaves; use time-lapse speeds and raise the drift to keep the landing area. *([0004](experiments/0004-four-seasons-tree))*
+- Time a looping year by what is seen, not by equal quarters: a season without events of its own (summer: leaves out → turning) silently takes the gaps of the others. *([0004](experiments/0004-four-seasons-tree))*
+- Finding a jump anywhere in a loop: sample N moments, diff each neighbouring pair, and compare each diff with the median of the diffs around it. Smooth change stays within about 1.2×; a jump stands out by several times. Include last → first. *([0004](experiments/0004-four-seasons-tree))*
+- Hidden instances drawn at scale 0 still cost vertex work: a winter with every leaf hidden cost 80 % of spring. Cheap at 616k triangles (4 to 8 ms a frame on an M2 at DPR 1 to 2), but not free. *([0004](experiments/0004-four-seasons-tree))*
 
 ## Audio
 
@@ -67,3 +79,4 @@ code had been copied into 0001; its measurements and method are in the git histo
 - `uv run` looks for `pyproject.toml` from the current directory upward; run from the repo root it silently uses another Python on the PATH and fails with `No module named ...`. Run from the experiment folder or pass `--directory`. *([0002](experiments/0002-numpy-beach-renderer))*
 - A global gitignore may list `.python-version`; re-include it in the repo's `.gitignore` (`!.python-version`) or it never gets committed. *([0002](experiments/0002-numpy-beach-renderer))*
 - An HTTPS static server needs no dependency in Python: `http.server` plus `ssl.SSLContext.load_cert_chain` with the shared mkcert certificate. *([0002](experiments/0002-numpy-beach-renderer))*
+- Headless Chrome: `--virtual-time-budget` did not run a Web Worker and the page's time-driven animation never advanced; `--timeout` did not wait. Drive it over the DevTools protocol with real waiting: Node 24 has `WebSocket` and `fetch` built in, no package needed. *([0004](experiments/0004-four-seasons-tree))*
