@@ -195,6 +195,11 @@ day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the s
 - One of the instant prints on the wall is optional too (`private/print.png`); without it the print is drawn like the rest.
 - The room's rays for corner light are too few for the contact shadow of the cup; it is painted into the desk's colour.
 - Sound: levels were set by numbers only; the user's ear decides.
+- Music: two tunes synthesised here were not liked, and a folk band was too busy for the room. `tools/music.py` fits a
+  recorded lo-fi track of the user's own choice (`private/music.mp3`, not in the repository) to the loop. At 72 beats a minute
+  18 bars are exactly 60 s, so nothing is stretched. Its chords go round in four bars and 18 is not a multiple of four: the
+  two bars that do not fit are hidden where the track's own ending dies away in the rainy night. Tempo, bar lines and
+  like bars were found from onsets and chroma with NumPy.
 
 ## Not decided
 
