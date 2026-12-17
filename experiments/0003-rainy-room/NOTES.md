@@ -144,18 +144,57 @@ Picture size decided by the user: portrait 4:5, 270x338, so 1080x1352 at 4x (a 1
 - Sound (`tools/audio.py`): noise shaped on the whole loop, so it has no seam; tyre hiss, spray and engine follow
   each car's distance and speed. Checked by numbers only; the user's ear decides.
 
-## Second version, blockout (2026-12-17)
+## Second room (2026-12-17)
 
 The user decided to redo the room inside this experiment: new camera, new layout, all objects new. Until the camera
 is accepted the first version stays untouched in `room/`; the new one is `tools/blockout.py`, which uses only its
 tools (shapes, camera, tone map).
 
-- 9:16 (270x480). Window opposite the camera, upstairs, a rainy dusk over a city. Desk on the left, bed under the
-  window, sofa on the right, round table in the middle, and the top of a second desk as foreground.
-- Camera (1.80, 1.52, 0.10), yaw -4, 62 degrees wide, eye level at 42 %. The foreground desk ends 1.2 m away.
-- The cars drive 3 m below the floor and 8.5 m out, across the view: their light comes up through the window and
-  falls on the ceiling, which takes the top 30 % of the picture; from far to one side also on a side wall.
-- A toy on the window sill throws a large shadow on the ceiling, ears toward the window, so upside down for us.
+- The first try followed the user's reference picture only loosely and was rejected. The second reads every place off
+  it: the camera from the rim of a round table and the window sill, then `on(u, v, y)` and `deep(u, v, d)` turn a
+  point of the picture into a place in the room. The picture itself is private (`private/room-ref.png`).
+- 9:16 (270x480). Window opposite the camera, upstairs, dusk over a city. Desk and instant photos on the left, bed
+  under the window, sofa on the right, round table in the middle, a second desk with a sketchbook as foreground.
+- Camera (1.64, 1.40, 0.10), yaw -6, 58.5 degrees wide, eye level at 39 %; ceiling at 3.4 m.
+- Many small lamps: six with shadow rays, the string lights as lamps without shadows. About 50 s at 3x3 rays.
+- No writing in the picture (the user's decision), a heart as the neon sign; but the book in front has a real title,
+  chosen by the user, on a cover of our own design. Its two fonts are those of macOS.
+- Camera and layout accepted by the user on 2026-12-17: do not move them any more.
+- A white cat lies on the floor beside the round table, after a photo given by the user. Pink bedding with a rabbit and
+  a round white bird: the user showed a product with licensed characters, the ones here are drawn by us in that mood.
+  The drawings on top of the bed are 2.6 times as long as wide, because the camera sees it at 14 degrees.
+- A handwritten letter on the sketchbook and its envelope: the writing is made of strokes that say nothing.
+- Neatly folded clothes on the bed (the user's wish).
+- It is `room/` since the camera was accepted; the first room is in the git history (up to commit 57a33ea).
+
+## A day in a minute (2026-12-17)
+
+The user replaced the passing cars as leading light by the course of a day: dusk, blue hour, a rainy night, sunrise,
+day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the sun reaches it.
+
+- `room/day.py` is the script: looks of the sky, course of the sun, when each lamp burns, rain, poses of the cat.
+- `room/light.py` traces once, without colour, how open each point is to the window, to the room and to each of seven
+  lamps; an hour of the day is five colours for these (`HOURS`), a lamp is switched by a factor. Only the sun needs new
+  shadow rays in every frame, and only where its line crosses the window opening: a frame takes about 0.1 to 0.3 s.
+- The sun stands low all day. It rises on the left, so its light starts on the right wall and reaches the cat on the
+  floor toward noon (second 43 to 51).
+- The cat (`room/cat.py`) has joints: a pose is a vector of points, and between two poses it is their blend. It sits on the
+  sill at dusk, comes down after dark, sleeps on the floor, is woken by the sun and goes back up by way of the bed.
+  Walking adds a step cycle whose length is fitted to the way, so it starts and ends on its feet. On the sill
+  it is 20 % larger than on the floor, or it would be lost; it grows during the leap.
+- Every pose is traced again in a rectangle round the cat, and only the rays that differ from the empty room are kept.
+  Random numbers belong to the camera's rays, not to the layer, so the grain does not change between poses.
+- The cache key covers the files that shape the room, not `cat.py`: after changing `cat.shape`, delete `out/cache/`.
+  Rendering with another `--samples` deletes the cache too.
+- The steam over the hot chocolate stays all day although nobody is there to make it: the user wants it.
+- Marks pressed into the sketchbook (`Renderer.marks`, optional, from `private/`): light and shade of a groove, 5 % strong,
+  24 % for the few seconds in which everybody watches the cat wake up.
+- A small toy owl beside the laptop, our own design, chosen by the user out of three: round, brown, asleep, a pink ribbon.
+- The city needs walls, edges and panes of its own by day (`City._walls`): at night the lit windows alone carry it, and
+  without them the houses were flat patches of colour.
+- One of the instant prints on the wall is optional too (`private/print.png`); without it the print is drawn like the rest.
+- The room's rays for corner light are too few for the contact shadow of the cup; it is painted into the desk's colour.
+- Sound: levels were set by numbers only; the user's ear decides.
 
 ## Not decided
 

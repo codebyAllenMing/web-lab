@@ -1,304 +1,308 @@
-"""Light. Three parts:
+"""Light. What does not move is traced once (about a minute) and cached in out/cache/ under a hash of room/*.py.
 
-Traced     where each ray ends and how much of every unmoving lamp reaches that point. Slow, so it is cached in
-           out/cache/ under a hash of the geometry's source files; the amounts carry no colour.
-Look       the colours and strengths of those lamps. Free to change.
-Renderer   puts them together with the headlights, which move.
+Layer      the rays of a set of pixels: where they end, the colour there, how open it is to the sky and the room, and apart
+           from it how much each lamp and each flame adds; those go on and off.
+Renderer   the whole picture as one Layer, small Layers for the cat's poses, and per frame the colour of the hour, the
+           sun through the window, flames, glows, rain and steam.
 """
 
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
+import inspect
 from pathlib import Path
 
 import numpy as np
 
-from room import extras, outside, palette, traffic
+from room import day, outside
 from room.camera import Camera
 from room.noise import smoothstep
-from room.objects import bed, desk, shell
-from room.scene import build
-from room.shapes import _POOL
+from room.pictures import COLORS, GLOW, display, paint, pressed
+from room.shapes import rgb
+from room.scene import BEDSIDE, BULBS, CANDLE, CANDLE_2, D, GLASS_Z, LAMP, LANTERN, NEON, SHELF_LAMP, T, WIN_X, WIN_Y, build
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT.parent / "out" / "cache"
-BIAS = 2e-3
-AO_RAYS, AO_REACH = 8, 0.5                        # per ray of the camera; there are 9 of those in a pixel
-DESK_GLOW = np.array([0.42, 0.80, 1.98])          # the lit desktop, as a lamp that lights the room around it
+BIAS = np.float32(2e-3)
+FLAMES = (CANDLE, CANDLE_2, LANTERN)
+FIELDS = ("rays", "depth", "P", "N", "albedo", "open", "share", "lamps", "area", "screen", "thing")
+MOVING = ("depth", "P", "N", "albedo", "open", "share", "lamps", "area", "screen", "thing")     # what a pose of the cat replaces
+SOURCES = ("candle", "candle 2", "lantern", "desk", "bedside", "string", "neon")           # order of Layer.lamps
+# Light of the hour on (stray light, the window's sky, light bounced about the room, the near desk, sheer cloth), and the eye.
+HOURS = {"dusk": ((0.040, 0.023, 0.018), (1.25, 0.76, 0.60), (0.105, 0.062, 0.041), (0.052, 0.028, 0.015), (0.16, 0.10, 0.09), 1.0),
+         "blue": ((0.022, 0.019, 0.027), (0.30, 0.42, 0.88), (0.056, 0.041, 0.040), (0.042, 0.024, 0.015), (0.035, 0.045, 0.085), 1.0),
+         "night": ((0.013, 0.013, 0.022), (0.09, 0.15, 0.36), (0.026, 0.020, 0.024), (0.026, 0.016, 0.012), (0.014, 0.019, 0.042), 1.0),
+         "dawn": ((0.070, 0.056, 0.066), (1.90, 1.45, 1.60), (0.150, 0.118, 0.122), (0.085, 0.066, 0.064), (0.34, 0.25, 0.28), 1.0),
+         "day": ((0.300, 0.285, 0.280), (5.40, 5.60, 6.00), (0.620, 0.580, 0.545), (0.300, 0.280, 0.260), (0.80, 0.80, 0.82), 0.82)}
 
 
-def _v(*c) -> np.ndarray:
-    return np.array(c, float)
+class Layer:
+    """Rays that leave through the window keep their place, with colour 0 and depth inf."""
 
-
-@dataclass
-class Look:
-    ambient: np.ndarray = field(default_factory=lambda: _v(0.084, 0.067, 0.077))
-    sky: np.ndarray = field(default_factory=lambda: _v(0.55, 0.95, 1.9))
-    lamp: np.ndarray = field(default_factory=lambda: _v(1.0, 0.50, 0.21) * 1.10)
-    glow: np.ndarray = field(default_factory=lambda: _v(1.0, 0.56, 0.28) * 0.74)
-    fill: np.ndarray = field(default_factory=lambda: _v(1.0, 0.63, 0.40) * 0.44)
-    candle: np.ndarray = field(default_factory=lambda: _v(1.0, 0.55, 0.20) * 0.012)
-    headlight: np.ndarray = field(default_factory=lambda: _v(1.0, 0.62, 0.28) * 125.0)
-    bounce: float = 2.2
-
-
-class Traced:
-    FIELDS = ("depth", "index", "N", "open", "sky", "lamp", "glow", "candle", "gloss_sky", "gloss_lamp")
-
-    def __init__(self, camera: Camera, scene):
-        self.camera, self.scene = camera, scene
-        key = hashlib.sha1(repr((camera.width, camera.height)).encode())
-        for path in sorted([*ROOT.glob("objects/*.py"), ROOT / "shapes.py", ROOT / "camera.py", ROOT / "scene.py"]):
-            key.update(path.read_bytes())
-        file = CACHE / f"traced-{key.hexdigest()[:12]}.npz"
-        if file.exists():
-            with np.load(file) as saved:
-                for name in self.FIELDS:
-                    setattr(self, name, saved[name])
-            self._points()
-            return
-        self._trace()
-        CACHE.mkdir(parents=True, exist_ok=True)
-        for old in CACHE.glob("traced-*.npz"):
-            old.unlink()
-        np.savez(file, **{name: getattr(self, name) for name in self.FIELDS})
-
-    def _points(self) -> None:
-        self.seen = np.flatnonzero(self.index >= 0)           # the rest looks out of the window
-        dirs = self.camera.dirs[self.seen].astype(np.float32)
-        self.dirs = dirs
-        self.P = (self.camera.eye + self.camera.dirs[self.seen] * self.depth[self.seen, None]).astype(np.float32)
-
-    def _trace(self) -> None:
-        self.depth, self.index = self.scene.cast(self.camera.eye, self.camera.dirs)
-        self._points()
-        self.N = np.zeros(self.P.shape, np.float32)
-        which = self.index[self.seen]
-        for i in np.unique(which):
-            sel = np.flatnonzero(which == i)
-            self.N[sel] = self.scene.shapes[i].normal(self.P[sel])
-        away = np.einsum("ij,ij->i", self.N, self.dirs) > 0
-        self.N[away] *= -1
-        self.start = self.P + self.N * BIAS
-        rng = np.random.default_rng(3)
+    def __init__(self, camera: Camera, pose, rays: np.ndarray, samples: int):
+        self.camera, self.scene, whole = camera, build(pose), rays
+        depth, index = self.scene.cast(camera.eye, camera.dirs[rays])
+        seen = index >= 0
+        self.rays, self.depth, which = rays[seen], depth[seen], index[seen]
+        dirs = camera.dirs[self.rays].astype(np.float32)
+        self.P = (camera.eye + camera.dirs[self.rays] * self.depth[:, None]).astype(np.float32)
         n = len(self.P)
+        self.N, self.albedo, glow = np.zeros((n, 3), np.float32), np.zeros((n, 3), np.float32), np.zeros((n, 3))
+        self.screen, self.thing = np.zeros((n, 3), np.float32), np.zeros(n, np.int8)       # thing: 1 cat, 2 the laptop's display, 3 outside
+        cloth = np.zeros(n)
+        for i in np.unique(which):
+            sel, shape = np.flatnonzero(which == i), self.scene.shapes[i]
+            self.N[sel] = shape.normal(self.P[sel])
+            q = shape.local(self.P[sel]).astype(float)
+            if shape.material in GLOW:
+                lower = 0.75 + 0.35 * (q[:, 1] < 0) if "lit" in shape.material else np.ones(len(sel))
+                glow[sel] = np.outer(lower, GLOW[shape.material])
+                self.albedo[sel] = rgb(COLORS[shape.material])        # what it looks like when it is off
+            elif shape.material == "display":
+                self.screen[sel], self.thing[sel] = q, 2
+            else:
+                self.albedo[sel] = paint(shape.material, q, self.P[sel].astype(float), shape)
+                cloth[sel] = shape.material == "curtain"
+                if shape.material == "cat":
+                    self.thing[sel] = 1
+        self.N[np.einsum("ij,ij->i", self.N, dirs) > 0] *= -1
+        facing = np.maximum(-np.einsum("ij,ij->i", dirs, self.N), 0.05)
+        self.area = (self.depth ** 2 * camera.solid_angle[self.rays] / facing).astype(np.float32)
+        self._trace(samples, glow, cloth)
+        for name in FIELDS[1:]:                                 # back to one value for every ray asked for
+            got = getattr(self, name)
+            full = np.zeros((7, len(whole), 3) if name == "lamps" else (len(whole), *got.shape[1:]), got.dtype)
+            full[(slice(None), seen) if name == "lamps" else seen] = got
+            setattr(self, name, full)
+        self.rays = whole
+        self.depth[~seen], self.thing[~seen] = np.inf, 3
 
-        free = np.zeros(n, np.float32)
-        for _ in range(AO_RAYS):
-            d = self._scatter(rng)
-            free += ~self.scene.blocked(self.start, d, AO_REACH)
-        self.open = self._smooth(free / AO_RAYS)
+    def _random(self, rng, normal=False) -> np.ndarray:
+        """Numbers that belong to a ray of the camera, whatever the layer: a pose then differs only where it must."""
+        store = self.camera.__dict__.setdefault("numbers", [])
+        if self.drawn == len(store):
+            n = self.camera.n
+            store.append((rng.standard_normal((n, 3), np.float32) if normal else rng.random((n, 3), np.float32)).astype(np.float16))
+        self.drawn += 1
+        return store[self.drawn - 1][self.rays].astype(np.float32)
 
-        (z0, z1), (y0, y1) = shell.WIN_Z, shell.WIN_Y
-        got = np.zeros(n, np.float32)
+    def _trace(self, samples, glow, cloth) -> None:
+        rng, n, self.drawn = np.random.default_rng(2 + len(self.camera.__dict__.get("numbers", []))), len(self.P), 0
+        free = np.zeros(n)
+        for _ in range(8):
+            v = self._random(rng, True)
+            d = self.N * 1.0001 + v / np.linalg.norm(v, axis=1, keepdims=True)
+            free += ~self.scene.blocked(self.P + self.N * BIAS, d / np.linalg.norm(d, axis=1, keepdims=True), 0.5)
+        self.open = self.smooth(free / 8)
+        wide, high = WIN_X[1] - WIN_X[0], WIN_Y[1] - WIN_Y[0]
+        sky = np.zeros(n)
         for i in range(3):
             for j in range(3):
-                r = rng.random((n, 2), np.float32)
-                to = np.stack([np.full(n, -shell.T, np.float32), y0 + (j + r[:, 1]) / 3 * (y1 - y0),
-                               z0 + (i + r[:, 0]) / 3 * (z1 - z0)], axis=1)
-                share, d, dist = self._reach(to)
-                got += share * np.maximum(-d[:, 0], 0) / (np.pi * dist ** 2 + 0.2)
-        self.sky = self._smooth(got * (z1 - z0) * (y1 - y0) / 9)
+                r = self._random(rng)
+                to = np.stack([WIN_X[0] + (i + r[:, 0]) / 3 * wide, WIN_Y[0] + (j + r[:, 1]) / 3 * high, np.full(n, D + T)], axis=1)
+                share, d, dist = self.reach(to)
+                sky += share * np.maximum(d[:, 2], 0) / (np.pi * dist ** 2 + 0.2) * wide * high / 9
+        self.share = np.stack([self.open ** 1.3 * (1.3 + 0.5 * self.N[:, 1]), self.smooth(sky), self.near(np.array([1.7, 1.7, 2.3]), 0.9),
+                               self.near(np.array([1.5, 1.35, 0.55]), 0.18), cloth], axis=1).astype(np.float32)
+        aim = np.array([0.20, -0.95, 0.10]) / np.linalg.norm([0.20, -0.95, 0.10])
+        lit = []
+        for at, size, near, color, cone in ((CANDLE + [0, 0.01, 0], 0.008, 0.012, (0.052, 0.026, 0.009), None), (CANDLE_2 + [0, 0.02, 0], 0.01, 0.02, (0.050, 0.024, 0.008), None),
+                                            (LANTERN + [-0.10, 0.05, -0.05], 0.03, 0.04, (0.040, 0.019, 0.007), None), (LAMP, 0.02, 0.05, (0.40, 0.245, 0.115), aim),
+                                            (BEDSIDE + [0, 0.10, -0.15], 0.03, 0.06, (0.20, 0.105, 0.042), None), (SHELF_LAMP + [0, -0.06, -0.06], 0.02, 0.03, (0.055, 0.030, 0.012), None)):
+            share, d, dist = self.reach(at + self._random(rng, True) * size)
+            k = 1.0 if cone is None else 0.10 + smoothstep(0.05, 0.75, -(d @ cone))
+            lit.append(np.outer(self.smooth(share * k / (dist ** 2 + near), 2), color))
+        lit[5] = lit[5] + np.outer(sum(self.near(b, 0.05) for b in BULBS[::2]), (0.0105, 0.0060, 0.0027))
+        lit.append(np.outer(self.near(NEON + [-0.08, 0, 0], 0.08), (0.10, 0.042, 0.016)))
+        far = np.stack([np.linalg.norm(self.P - at, axis=1) for at in (CANDLE, CANDLE_2, LANTERN, LAMP, BEDSIDE, SHELF_LAMP, NEON)])
+        owner = np.argmin(far, axis=0)                          # shades, wax and glass shine with the lamp they belong to
+        self.lamps = np.stack([self.albedo * a + glow * (owner == i)[:, None] for i, a in enumerate(lit)]).astype(np.float32)
 
-        lamp = np.zeros(n, np.float32)
-        for _ in range(3):
-            to = desk.BULB + rng.normal(0, 0.018, (n, 3))
-            share, d, dist = self._reach(to.astype(np.float32))
-            cone = smoothstep(-0.05, 0.95, -(d @ desk.LAMP_AXIS.astype(np.float32)))
-            lamp += share * cone / (dist ** 2 + 0.09)
-        self.lamp = lamp / 3
+    def near(self, at, size) -> np.ndarray:
+        """Light of a small lamp without shadows but the corners'."""
+        to = at - self.P
+        r2 = np.einsum("ij,ij->i", to, to)
+        return np.maximum(0.15 + 0.85 * np.einsum("ij,ij->i", self.N, to) / np.sqrt(r2), 0) / (r2 + size) * self.open
 
-        glow = np.zeros(n, np.float32)
-        for _ in range(4):
-            to = DESK_GLOW + rng.uniform(-1, 1, (n, 3)) * (0.24, 0.03, 0.42)
-            share, d, dist = self._reach(to.astype(np.float32))
-            glow += share / (dist ** 2 + 0.25)
-        self.glow = self._smooth(glow / 4)
-
-        share, d, dist = self._reach((desk.FLAME + rng.normal(0, 0.006, (n, 3))).astype(np.float32))
-        self.candle = share / (dist ** 2 + 0.004)
-
-        self.gloss_sky, self.gloss_lamp = np.zeros(n, np.float32), np.zeros(n, np.float32)
-        glossy = np.isin(which, [i for i, s in enumerate(self.scene.shapes) if s.material in palette.GLOSS])
-        sel = np.flatnonzero(glossy & (self.N[:, 1] > 0.9))
-        for _ in range(4):
-            m = self.N[sel] + rng.normal(0, 1, (len(sel), 3)).astype(np.float32) * np.float32(0.07)
-            m /= np.linalg.norm(m, axis=1, keepdims=True)
-            d = self.dirs[sel] - 2 * np.einsum("ij,ij->i", self.dirs[sel], m)[:, None] * m
-            t = -self.start[sel, 0] / np.where(d[:, 0] < -1e-4, d[:, 0], -1e-4)
-            hit = self.start[sel] + d * t[:, None]
-            ok = (d[:, 0] < -1e-4) & (hit[:, 1] > y0) & (hit[:, 1] < y1) & (hit[:, 2] > z0) & (hit[:, 2] < z1)
-            ok[ok] = ~self.scene.blocked(self.start[sel][ok], d[ok], t[ok] - 0.01)
-            fresnel = 0.06 + 0.94 * (1 - np.abs(np.einsum("ij,ij->i", self.dirs[sel], m))) ** 5
-            self.gloss_sky[sel] += ok * fresnel / 4
-            to = desk.BULB + rng.normal(0, 0.03, (len(sel), 3)) - self.start[sel]
-            dist = np.linalg.norm(to, axis=1)
-            near = np.einsum("ij,ij->i", d, to) / dist
-            lit = near > 0.90
-            lit[lit] = ~self.scene.blocked(self.start[sel][lit], (to / dist[:, None])[lit], dist[lit])
-            self.gloss_lamp[sel] += lit * smoothstep(0.90, 1.0, near) ** 3 * fresnel / 4
-        self.gloss_lamp = self._smooth(self.gloss_lamp)
-        self.gloss_sky = self._smooth(self.gloss_sky)
-
-    def _scatter(self, rng) -> np.ndarray:
-        v = rng.normal(size=self.P.shape).astype(np.float32)
-        d = self.N * 1.0001 + v / np.linalg.norm(v, axis=1, keepdims=True)
-        return d / np.linalg.norm(d, axis=1, keepdims=True)
-
-    def _reach(self, to: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """(cosine on the surface, 0 where shadowed; direction; distance) toward one point per ray."""
-        start = self.P + self.N * np.float32(BIAS)
-        d = to - start
+    def reach(self, to):
+        start = self.P + self.N * BIAS
+        d = (to - start).astype(np.float32)
         dist = np.linalg.norm(d, axis=1)
-        d = (d / dist[:, None]).astype(np.float32)
+        d /= dist[:, None]
         share = np.maximum(np.einsum("ij,ij->i", self.N, d), 0.0)
         sel = np.flatnonzero(share > 0)
-        share[sel[self.scene.blocked(start[sel], d[sel], dist[sel])]] = 0.0
+        share[sel[self.scene.blocked(start[sel], d[sel], dist[sel])]] = 0
         return share, d, dist
 
-    def _smooth(self, values: np.ndarray, radius: int = 3) -> np.ndarray:
+    def smooth(self, values, radius=3) -> np.ndarray:
         """Average over neighbouring rays on the same flat surface: removes the grain, keeps the edges."""
         cam = self.camera
         slot = np.full(cam.n, -1)
-        slot[self.seen] = np.arange(len(self.seen))
-        px, py = self.seen % cam.width, self.seen // cam.width
-
-        def part(step):
-            dx, dy = step
-            x, y = px + dx, py + dy
-            ok = (x >= 0) & (x < cam.width) & (y >= 0) & (y < cam.height)
-            other = np.where(ok, slot[np.where(ok, y * cam.width + x, 0)], -1)
-            off = np.abs(np.einsum("ij,ij->i", self.P[other] - self.P, self.N))
-            same = (other >= 0) & (off < 0.005) & (np.einsum("ij,ij->i", self.N[other], self.N) > 0.9)
-            return np.where(same, values[other], 0.0), same
-
+        slot[self.rays] = np.arange(len(self.rays))
+        px, py = self.rays % cam.width, self.rays // cam.width
         total, weight = np.zeros(len(values)), np.zeros(len(values))
-        steps = [(dx, dy) for dy in range(-radius, radius + 1) for dx in range(-radius, radius + 1)]
-        for got, same in _POOL.map(part, steps):
-            total += got
-            weight += same
-        return (total / weight).astype(np.float32)
+        for dx in range(-radius, radius + 1):
+            for dy in range(-radius, radius + 1):
+                x, y = px + dx, py + dy
+                ok = (x >= 0) & (x < cam.width) & (y >= 0) & (y < cam.height)
+                other = np.where(ok, slot[np.where(ok, y * cam.width + x, 0)], -1)
+                off = np.abs(np.einsum("ij,ij->i", self.P[other] - self.P, self.N))
+                same = (other >= 0) & (off < 0.005) & (np.einsum("ij,ij->i", self.N[other], self.N) > 0.9)
+                total += np.where(same, values[other], 0)
+                weight += same
+        return total / weight
 
 
 class Renderer:
-    def __init__(self, camera: Camera, samples: int = 1, look: Look | None = None):
-        self.camera, self.look = camera, look or Look()
-        self.traced = t = Traced(camera, build())
-        self.albedo, self.emission = np.zeros(t.P.shape), np.zeros(t.P.shape)
-        gloss = np.zeros(len(t.P))
-        which = t.index[t.seen]
-        for i in np.unique(which):
-            sel, shape = np.flatnonzero(which == i), t.scene.shapes[i]
-            if shape.material in palette.GLOWING:
-                self.emission[sel] = palette.GLOWING[shape.material]
-            else:
-                self.albedo[sel] = palette.albedo(shape, t.P[sel].astype(float))
-            gloss[sel] = palette.GLOSS.get(shape.material, 0.0)
-        extras.on_wall(t.P, self.albedo)
-        k = self.look
-        # More of the room's stray light falls on what faces up than on the ceiling.
-        up = 1.75 + 0.75 * t.N[:, 1]
-        light = (k.ambient * (up * t.open ** 1.2)[:, None] + k.sky * t.sky[:, None] + k.lamp * t.lamp[:, None]
-                 + k.glow * t.glow[:, None] + k.fill * self._fill()[:, None])
-        self.still = (self.albedo * light + self.emission
-                      + gloss[:, None] * (t.gloss_sky[:, None] * _v(0.10, 0.22, 0.50) + t.gloss_lamp[:, None] * _v(3.2, 1.7, 0.7)))
-        flame = [i for i, shape in enumerate(t.scene.shapes) if shape.material == "flame"]
-        self.flicker = self.albedo * k.candle * t.candle[:, None] + self.emission * np.isin(which, flame)[:, None]
-        self.still -= self.emission * np.isin(which, flame)[:, None]
-        self.without_rabbit = build(rabbit=False)
-        # Each ray of a pixel looks at its own spot of the car's lamp, the same ones in every pixel: no grain.
-        n = samples
-        sx, sy = t.seen % camera.width % n, t.seen // camera.width % n
-        spot = (sx * n + (sy + sx) % n + 0.5) / n ** 2 - 0.5
-        self.jitter = np.stack([np.zeros(len(t.P)), (sy + 0.5) / n * 0.06 - 0.03, spot * 0.18], axis=1).astype(np.float32)
+    def __init__(self, camera: Camera, samples: int):
+        self.camera, self.samples, self.scene = camera, samples, build()
+        key = hashlib.sha1(repr((camera.width, camera.height)).encode())
+        for name in ("camera", "noise", "pictures", "scene", "shapes"):
+            key.update((ROOT / f"{name}.py").read_bytes())
+        key.update(inspect.getsource(Layer).encode())
+        self.key = key.hexdigest()[:12]
+        base = self._layer(None, np.arange(camera.n))
+        for name in FIELDS[1:]:
+            setattr(self, name, base[name])
+        self.pose, self.kept, self.empty = None, None, self.scene
 
-    def _fill(self) -> np.ndarray:
-        """A wide soft lamp in the middle of the room that nobody sees: light that has bounced about, kinder to the
-        faces turned to the camera than plain ambient light. No shadows but the corners'."""
-        t = self.traced
-        to = np.array([1.55, 1.35, 1.85]) - t.P
-        r2 = np.einsum("ij,ij->i", to, to)
-        cos = np.einsum("ij,ij->i", t.N, to) / np.sqrt(r2)
-        return np.maximum(0.2 + 0.8 * cos, 0.0) / (r2 + 0.9) * t.open * (t.N[:, 1] > -0.9)
+        n, rays = samples, np.arange(camera.n)                  # each ray of a pixel looks at its own spot of the sun
+        sx, sy = rays % camera.width % n, rays // camera.width % n
+        spot = (sx * n + (sy + sx) % n + 0.5) / n ** 2 * 2 - 1
+        self.spread = (np.stack([spot, (sy + 0.5) / n * 2 - 1, spot * 0], axis=1) * (0.010, 0.010, 0.0)).astype(np.float32)
+        self.marks = self._marks()
+        self.out = np.flatnonzero(self.thing == 3)
+        self.city = outside.City(camera, self.out)
+        deep = self.depth.copy()
+        self.bulbs = [(outside.Glow(camera, deep, b, 0.013, 0.85), outside.Glow(camera, deep, b, 0.050, 0.07 * (i % 2 == 0)), 3 + i * 7 % 11, i * 2.4) for i, b in enumerate(BULBS)]
+        self.steady = [(name, outside.Glow(camera, deep, *a)) for name, *a in (("desk", LAMP, 0.13, 0.22), ("bedside", BEDSIDE, 0.22, 0.28), ("string", SHELF_LAMP, 0.12, 0.25),
+                                                                                ("neon", NEON, 0.22, 0.30, (1.0, 0.45, 0.18)))]
+        self.halos = [outside.Glow(camera, deep, at, size, k) for at, size, k in ((CANDLE, 0.035, 0.35), (CANDLE_2, 0.07, 0.30), (LANTERN, 0.14, 0.25))]
+        self.steam = outside.Steam(camera, deep)
+        self.fires = [outside.Flame(camera, deep, CANDLE + [0, 0.002, 0], 0.024, 1), outside.Flame(camera, deep, CANDLE_2 + [0, -0.002, 0], 0.019, 2),
+                      outside.Flame(camera, deep, LANTERN + [0, 0.0, -0.08], 0.030, 3)]
 
-    def headlights(self, car: traffic.Seen, t: float) -> np.ndarray:
-        """Light of a car through the window. One ray each, to a spot on a lamp of some width: averaged over a pixel
-        this gives the shadows a soft edge."""
-        T = self.traced
-        out = np.zeros(len(T.P))
-        middle = np.array([traffic.STREET_X, car.height, car.z], np.float32)
-        y, z, opening = outside.through_glass(T.P, middle)
-        sel = np.flatnonzero(opening | (T.P[:, 0] < 0))       # the rest has a wall in between
-        start = T.P[sel] + T.N[sel] * np.float32(BIAS)
-        d = middle + self.jitter[sel] - start
-        dist = np.linalg.norm(d, axis=1)
-        d /= dist[:, None]
-        share = np.maximum(np.einsum("ij,ij->i", T.N[sel], d), 0.0) * outside.beam(car, -d)
-        wall = (T.P[sel, 2] > shell.D - 0.005) & (car.height > 1.0)        # only the van's light reaches the rabbit
-        for scene, part in ((T.scene, ~wall), (self.without_rabbit, wall)):
-            go = np.flatnonzero((share > 1e-4) & part)
-            share[go[scene.blocked(start[go], d[go], dist[go])]] = 0.0
-        go = np.flatnonzero((share > 0) & wall)
-        k = ((bed.PUPPET[2] - start[go, 2]) / d[go, 2])[:, None]
-        at = start[go] + d[go] * k
-        share[go[bed.puppet(at[:, 0], at[:, 1], car.raised, car.swing)]] = 0.0
-        share *= 1 - 0.5 * outside.drops(y[sel], z[sel], t, 0.024)
-        out[sel] = np.where(T.P[sel, 0] < 0, 0.2 * share, share) / dist ** 2  # the wet glass dims the frame's own edges
-        return self.look.headlight * out[:, None]
+    def _marks(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Rays on the marks pressed into the sketchbook: one wall of the groove lies in shade, the other catches light."""
+        mask = pressed()
+        if mask is None:
+            return None
+        book = next(s for s in self.scene.shapes if s.name == "pages" and s.half[0] > 0.1)
+        near = np.flatnonzero((np.abs(self.P - book.origin) < 0.4).all(axis=1) & (self.thing == 0))
+        q = book.local(self.P[near])
+        on = (np.abs(q) < book.half + 0.001).all(axis=1) & (q[:, 1] > 0)
+        near, q, (h, w) = near[on], q[on], mask.shape
 
-    def bounce(self, direct: np.ndarray) -> np.ndarray:
-        """One invisible lamp at the middle of the lit patch, with the patch's mean facing and colour."""
-        t, cam = self.traced, self.camera
-        facing = np.maximum(-np.einsum("ij,ij->i", t.dirs, t.N), 0.05)
-        area = t.depth[t.seen] ** 2 * cam.solid_angle[t.seen] / facing
-        flux = direct * self.albedo * area[:, None]
+        def at(dx, dy):
+            x, y = (q[:, 0] / book.half[0] + 1) / 2 * w + dx, (1 - q[:, 2] / book.half[2]) / 2 * h + dy
+            return mask[np.clip(y, 0, h - 1).astype(int), np.clip(x, 0, w - 1).astype(int)]
+        relief = 0.75 * at(-4, -5) - at(0, 0)
+        some = np.abs(relief) > 0.01
+        return near[some], relief[some].astype(np.float32)
+
+    def _layer(self, pose, rays) -> dict:
+        """Of a pose, only the rays are kept that differ from the empty room."""
+        file = CACHE / f"{self.key}-{pose.key if pose else 'empty'}.npz"
+        if file.exists():
+            with np.load(file) as saved:
+                return {name: saved[name] for name in FIELDS}
+        CACHE.mkdir(parents=True, exist_ok=True)
+        for old in CACHE.glob("*.npz"):
+            if not old.name.startswith(self.key):
+                old.unlink()
+        layer = Layer(self.camera, pose, rays, self.samples)
+        got = {name: getattr(layer, name) for name in FIELDS}
+        if pose:
+            x, y = rays % self.camera.width, rays // self.camera.width
+            inner = (x > x.min() + 4) & (x < x.max() - 4) & (y > y.min() + 4) & (y < y.max() - 4)
+            differs = (got["thing"] == 1) | (np.abs(got["share"] - self.share[rays]).max(axis=1) > 0.004) | (np.abs(got["lamps"] - self.lamps[:, rays]).max(axis=(0, 2)) > 0.0015)
+            keep = inner & differs
+            got = {name: got[name][:, keep] if name == "lamps" else got[name][keep] for name in FIELDS}
+            got |= {name: got[name].astype(np.float16) for name in ("albedo", "share", "lamps")}
+        np.savez(file, **got)
+        return got
+
+    def _set_pose(self, pose) -> None:
+        """Write the rays that this pose of the cat changes into the picture's arrays."""
+        if self.pose == pose.key:
+            return
+        if self.kept:
+            at, old = self.kept
+            for name in MOVING:
+                getattr(self, name)[(slice(None), at) if name == "lamps" else at] = old[name]
+        self.kept = None                                        # _layer compares with the empty room
+        middle, half = pose.box
+        corners = [self.camera.project(pose.place + (middle + half * np.array([x, y, z])) @ pose.axes) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+        u, v = np.array(corners).T
+        w, h, rim = self.camera.width, self.camera.height, 16 * self.samples
+        x, y = np.meshgrid(np.arange(max(int(u.min() * w) - rim, 0), min(int(u.max() * w) + rim, w)), np.arange(max(int(v.min() * h) - rim, 0), min(int(v.max() * h) + rim, h)))
+        new = self._layer(pose, np.sort((y * w + x).ravel()))
+        at, place = new["rays"], {name: (slice(None), new["rays"]) if name == "lamps" else new["rays"] for name in MOVING}
+        self.kept = at, {name: getattr(self, name)[place[name]].copy() for name in MOVING}
+        for name in MOVING:
+            getattr(self, name)[place[name]] = new[name]
+        self.pose, self.scene = pose.key, build(pose)
+
+    def sun(self, way: np.ndarray, color: np.ndarray, second: float) -> np.ndarray:
+        """Sunlight through the window on what it meets, and its bounce as one lamp at the middle of the lit places."""
+        k = (GLASS_Z - self.P[:, 2]) / way[2]
+        x, y = self.P[:, 0] + way[0] * k, self.P[:, 1] + way[1] * k
+        edge = 0.06
+        share = np.maximum(self.N @ way, 0.0)
+        go = np.flatnonzero((share > 1e-3) & (self.thing != 3) & (k > 0) & (x > WIN_X[0] - edge) & (x < WIN_X[1] + edge) & (y > WIN_Y[0] - edge) & (y < WIN_Y[1] + edge))
+        if not len(go):
+            return np.zeros(self.P.shape)
+        d = (way + self.spread[go]).astype(np.float32)
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        lit = share[go] * ~self.scene.blocked(self.P[go] + self.N[go] * BIAS, d, k[go] + 0.5)
+        lit *= 1 - 0.35 * day.wet(second) * outside.drops(x[go], y[go], second / day.SECONDS, 0.030)
+        direct = np.outer(lit, color)
+        flux = direct * self.albedo[go] * self.area[go, None]
         w = flux.sum(axis=1)
-        if w.sum() < 1e-6:
-            return np.zeros(t.P.shape)
-        normal = w @ t.N / w.sum()
-        normal /= np.linalg.norm(normal)
-        to = w @ t.P / w.sum() + normal * 0.3 - t.P
-        r2 = np.einsum("ij,ij->i", to, to)
-        d = to / np.sqrt(r2)[:, None]
-        cos = np.maximum(np.einsum("ij,ij->i", t.N, d), 0.0)
-        leaving = 0.25 + 0.75 * np.maximum(-d @ normal, 0.0)   # the patch is wide: some light goes sideways
-        return flux.sum(axis=0) * (self.look.bounce * cos * leaving / (np.pi * (r2 + 0.9)) * t.open)[:, None]
+        out = np.zeros(self.P.shape)
+        if w.sum() > 1e-6:
+            normal = w @ self.N[go] / w.sum()
+            to = w @ self.P[go] / w.sum() + normal / max(np.linalg.norm(normal), 1e-6) * 0.3 - self.P
+            r2 = np.einsum("ij,ij->i", to, to)
+            cos = np.maximum(np.einsum("ij,ij->i", self.N, to) / np.sqrt(r2), 0)
+            out = np.outer(cos / (np.pi * (r2 + 0.9)) * self.open, flux.sum(axis=0) * 1.6)
+        out[go] += direct
+        return self.albedo * out
 
-    def behind(self, car: traffic.Seen) -> np.ndarray:
-        """A car that comes toward us lights the wall behind the camera. No pixel shows that patch, so its bounce is
-        worked out from the window: all the light that enters, sent back from where the beam ends."""
-        T = self.traced
-        if car.side > 0:
-            return np.zeros(T.P.shape)
-        lamp, pane = np.array([traffic.STREET_X, car.height, car.z]), np.array([shell.GLASS_X, 1.55, 2.5])
-        d = pane - lamp
-        dist = np.linalg.norm(d)
-        d /= dist
-        light = outside.beam(car, d[None])[0] * d[0] / dist ** 2 * 1.1
-        to_near = -pane[2] / min(d[2], -1e-3)
-        to_side = (shell.W - pane[0]) / d[0]
-        end = pane + d * min(to_near, to_side)
-        to = end * 0.9 + np.array([1.5, 1.4, 1.5]) * 0.1 - T.P
-        r2 = np.einsum("ij,ij->i", to, to)
-        cos = np.maximum(np.einsum("ij,ij->i", T.N, to) / np.sqrt(r2), 0.0)
-        return self.look.headlight * np.array([0.67, 0.56, 0.49]) * (light * self.look.bounce * cos / (np.pi * (r2 + 0.9)) * T.open)[:, None]
-
-    def render(self, t: float = 0.0, cars: list[traffic.Seen] | None = None) -> np.ndarray:
-        """Linear colours (n, 3) at loop position t (0..1). cars: instead of those of the script."""
-        cars = traffic.at(t * traffic.SECONDS) if cars is None else cars
-        flame = outside.flame(t)
-        shown = self.still + self.flicker * flame
-        for car in cars:
-            direct = self.headlights(car, t)
-            shown = shown + self.albedo * (direct + self.bounce(direct) + self.behind(car))
-        color = np.zeros((self.camera.n, 3))
-        color[self.traced.seen] = shown
-        out = np.flatnonzero(self.traced.index < 0)
-        color[out] = outside.view(self.camera, out, t, cars)
-        outside.curtain(self.camera, self.traced.depth, color, t, cars)
-        outside.steam(self.camera, self.traced.depth, color, t)
-        outside.halo(self.camera, color, desk.FLAME, 0.030, 0.55 * flame)
-        outside.halo(self.camera, color, desk.BULB, 0.085, 0.16)
-        return color
+    def render(self, second: float) -> np.ndarray:
+        """Linear colours (n, 3) at a second of the loop."""
+        second = second % day.SECONDS
+        t, looks = second / day.SECONDS, day.looks(second)
+        self._set_pose(day.pose(second))
+        hour = [sum(share * np.asarray(HOURS[look][i], float) for look, share in looks.items()) for i in range(6)]
+        candles = day.lamp("candles", second)
+        burn = [outside.flicker(t, i + 1) * candles for i in range(3)]
+        on = {"desk": day.lamp("desk", second), "bedside": day.lamp("bedside", second), "string": day.lamp("string", second), "neon": day.lamp("neon", second)}
+        shown = self.albedo * (self.share @ np.array(hour[:5]))
+        for lamp, k in zip(self.lamps, [*burn, on["desk"], on["bedside"], on["string"], on["neon"]]):
+            if k > 0:
+                shown += lamp * k
+        screen = np.flatnonzero(self.thing == 2)
+        shown[screen] += display(self.screen[screen].astype(float), t) * (0.75 + 0.5 * looks["day"])
+        sun = day.sun(second)
+        if sun:
+            shown += self.sun(*sun, second)
+        if self.marks:                                          # hardly there, but for the moment when the sun comes round
+            at, relief = self.marks
+            shown[at] *= (1 + day.marks(second) * relief)[:, None]
+        color = shown
+        clear = self.thing[self.out] == 3                       # not where the cat sits before the window
+        color[self.out[clear]] = (self.city.paint(second) * (1 + 0.25 * looks["day"]))[clear]
+        if on["string"] > 0:
+            for small, wide, n, phase in self.bulbs:
+                k = on["string"] * (0.80 + 0.20 * np.sin(4 * np.pi * n * t + phase) + 0.08 * np.sin(4 * np.pi * (n + 13) * t + 2 * phase))
+                small.paint(color, k)
+                wide.paint(color, k)
+        for name, glow in self.steady:
+            glow.paint(color, on[name])
+        for glow, fire, k in zip(self.halos, self.fires, burn):
+            glow.paint(color, k)
+            fire.paint(color, t, candles)
+        self.steam.paint(color, t, 0.055 + 0.035 * looks["dawn"] + 0.11 * looks["day"])
+        level = color @ (0.3, 0.5, 0.2)                         # deeper shadows, the lit places a little brighter
+        return color * (hour[5] * (1.22 * level / (level + 0.022) + 0.06))[:, None]

@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import numpy as np
 
-WIDTH, HEIGHT = 270, 338      # portrait 4:5; 1080 wide at 4x
-EYE = (2.95, 1.45, 0.15)      # the near right corner
-YAW_DEG = -36.0               # negative turns left, toward the far left corner
-HFOV_DEG = 56.0
-HORIZON_FRAC = 0.37           # eye level on the image, from the top: a lens shift, so verticals stay vertical
+WIDTH, HEIGHT = 270, 480      # portrait 9:16; 1080x1920 at 4x
+EYE = (1.64, 1.40, 0.10)
+YAW_DEG = -6.0                # negative turns left
+HALF = 0.56                   # tangent of half the horizontal field of view
+HFOV_DEG = float(np.degrees(2 * np.arctan(HALF)))
+HORIZON_FRAC = 0.39           # eye level on the image, from the top: a lens shift, so verticals stay vertical
 
 
 class Camera:
