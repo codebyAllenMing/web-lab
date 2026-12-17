@@ -52,3 +52,7 @@ target/
 .idea/
 *.swp
 .claude/settings.local.json
+
+# Local working rules, kept on this machine only
+/CLAUDE.md
+/.claude/agents/
