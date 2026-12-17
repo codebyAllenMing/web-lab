@@ -199,3 +199,65 @@ day, and dusk again, in 60 s. The cat falls asleep at night and wakes when the s
   18 bars are exactly 60 s, so nothing is stretched. Its chords go round in four bars and 18 is not a multiple of four: the
   two bars that do not fit are hidden where the track's own ending dies away in the rainy night. Tempo, bar lines and
   like bars were found from onsets and chroma with NumPy.
+
+## The cat's motion, revised (2026-12-17)
+
+Watched again after the experiment was closed: the paws slid while walking, and the leaps stopped dead at every key
+and fell in slow motion. Only `room/cat.py` changed, in two stages: first the leaps, the size and the heading of a
+walk; then the paws, planned in the room.
+
+What was wrong, measured by a script that samples `state()` (numbers before → after):
+
+| | Before | After |
+|---|---|---|
+| Paw on the ground, largest speed in the room, walk at 14.0 s / 46.6 s | 0.51 / 0.65 m/s | 0.001 / 0.001 m/s (first stage: 0.51 / 0.42) |
+| Same, turning on the spot at 10.5 s (sill) / 15.8 s | 1.07 / 0.54 m/s | 0.04 / 0 m/s (per frame; on the sill it shrinks meanwhile) |
+| Body moving sideways to its heading, same walks | 0.03 / 0.28 m/s | 0 / 0 |
+| Vertical acceleration in the four leaps | -4.6, -5.2, -8.0, -7.8 | -9.8 each |
+| Time in the air | 0.35, 0.35, 0.40, 0.32 s | 0.32, 0.34, 0.39, 0.36 s |
+| Speed at take-off, before → after the key (sill, bed, floor, bed) | 0.02 → 1.36, 0.02 → 1.46, 0.03 → 1.48 (+2.65 up), 0.02 → 1.10 (+2.36 up) | continuous: 1.47, 1.50, 1.51 (+2.94 up), 0.98 (+2.72 up) |
+| Speed at landing, before → after the key | 1.36 → 0, 1.46 → 0, 1.48 → 0.02, 1.10 → 0.01 | continuous: 1.47, 1.50, 1.51, 0.98, and the downward speed too |
+| Largest acceleration of the place near the leaps | 327 m/s2 (speed jumping at keys) | 69 m/s2 (the landing on the floor) |
+| Change of size while the cat moves | up to 0.01 per 1/300 s, 20 % over a leap | none |
+
+The loop seam is unchanged: `state(0)` and `state(60)` are the same pose.
+
+How:
+
+- **Leaps are parabolas under g = 9.8.** The number in a leap's key is now how high the top of the leap lies above the
+  key before; the second of the landing is worked out from it (`FLIGHTS`), so `KEYS` holds slightly different landing
+  times than its source text (12.074, 13.491, 49.493, 50.659). `tools/audio.py` reads them from `KEYS`.
+- **The body lies along the path** in the air: turned nose up or down about its middle so that the spine follows the
+  tangent. Where that would push a paw into the sill, bed or floor at take-off or landing, the leap starts or ends that
+  much higher (up to 8 cm).
+- **Push-off and landing join the flight with the same velocity** (cubic Hermite curves). Before take-off the cat
+  waits, then speeds up into the leap; after landing it slows to a stop in about 0.1 s. While a paw is on the surface
+  the body turns only as far as it has risen (`_fit`): it lifts its head as it pushes off, and levels out as it comes
+  down on its fore paws.
+- **Walking follows a curve** that leaves along the heading of the key before and arrives along the heading of the
+  key after; the heading is the direction of the curve, so the cat no longer crabs. The second walk now starts at 40
+  degrees, turned while it gets up, instead of 12: from 12 the curve would swing wide.
+- **Size changes only while the cat stays in one place**: it shrinks while it stands up and turns on the sill (10.0 to
+  11.6 s) and grows while it sits down there (50.8 to 51.6 s), by time, not by height. So it is already small for a
+  moment on the sill before it jumps. Scaling is about its place, so its paws shift up to 2 cm meanwhile.
+
+Second stage, the paws (`_paws`):
+
+- The first version reckoned a paw's step in the cat's own frame, so it stood still in the room only while the body
+  went straight at a steady speed. It slid where the steps were scaled down for the first and last 10 % of a walk, and
+  wherever the body turned.
+- Now every print is a place in the room: where the paw would stand under the body half way through its time on the
+  ground, with the body's place and heading at that moment of the path. The paw stays on it until it lifts, then swings
+  to the next one. The leg joins the body as before (two bones whose knee gives way by the distance), which is enough
+  as inverse kinematics here.
+- At the ends: a print whose time on the ground began before the walk is where the paw stood, one that ends after it is
+  where it will stand. So the first and last steps are short, and a step still in the air when the body stops is
+  hurried to its end. Some paw is always in the air in a walk; the round starts 0.2 into its cycle (`START`) so that no
+  paw stands much longer than in the middle of a walk. At 0 one hind paw would trail 15 cm and the leg would be
+  stretched past its length.
+- A turn on the spot uses the same prints, with the angle turned standing in for the distance walked.
+- Checked: the longest leg is 0.211 m, both bones together 0.210 (standing: 0.175); the fastest paw in the air is
+  2.4 m/s against 1.8 before, in the hurried first and last steps; no paw jumps where a walk or turn begins or ends
+  (before: 2.2 cm at 15.8 s, from the old small steps of the turn).
+
+The ambience (`out/audio/day.wav`) and the whole videos must be made again to follow the new landing times.

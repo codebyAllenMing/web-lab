@@ -49,6 +49,9 @@ with sound. With the caches filled the whole loop renders in 7 minutes on an M2 
   reference picture loosely was rejected; reading every position off it was accepted.
 - **A city by day needs more than a city by night.** Lit windows carry it in the dark; in daylight the same houses were
   flat patches until they had walls, edges and panes.
+- **A leap reads as a leap only under real gravity, with no stop at take-off or landing.** At a third to a half of g
+  and with keys eased to a standstill it looked like slow motion that stopped dead. The landing time now follows from
+  the height, and the cat keeps its speed into the air and out of it.
 - **Recorded music suited the room better than synthesised.** At 72 beats a minute 18 bars are exactly 60 s, so the
   track loops without being stretched.
 
