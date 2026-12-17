@@ -1,4 +1,4 @@
-// Sky dome and ground. Their colours are set from a Look (see looks.ts).
+// Sky dome and ground. Their colours are set every frame from the environment of the year (see seasons.ts).
 
 import {
 	BackSide,

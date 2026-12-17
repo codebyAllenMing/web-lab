@@ -19,6 +19,8 @@ export function buildTubes(tree: Tree): BufferGeometry {
 	const positions: number[] = [];
 	const normals: number[] = [];
 	const paths: number[] = [];
+	/** The centre of each vertex's ring: growth pulls vertices near the front toward it, into a pointed tip. */
+	const centers: number[] = [];
 	const indices: number[] = [];
 
 	const t = new Vector3();
@@ -54,6 +56,7 @@ export function buildTubes(tree: Tree): BufferGeometry {
 				);
 				normals.push(ring.x, ring.y, ring.z);
 				paths.push(branch.paths[i] / tree.maxPath);
+				centers.push(points[i].x, points[i].y, points[i].z);
 			}
 		}
 
@@ -74,6 +77,7 @@ export function buildTubes(tree: Tree): BufferGeometry {
 			.toArray(positions, positions.length);
 		normals.push(t.x, t.y, t.z);
 		paths.push(branch.paths[last] / tree.maxPath);
+		centers.push(points[last].x, points[last].y, points[last].z);
 		const lastRing = base + last * stride;
 		for (let s = 0; s < sides; s++) indices.push(lastRing + s, lastRing + s + 1, tip);
 	}
@@ -82,6 +86,7 @@ export function buildTubes(tree: Tree): BufferGeometry {
 	geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
 	geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
 	geometry.setAttribute("aPath", new Float32BufferAttribute(paths, 1));
+	geometry.setAttribute("aCenter", new Float32BufferAttribute(centers, 3));
 	geometry.setIndex(indices);
 	geometry.computeBoundingSphere();
 	return geometry;

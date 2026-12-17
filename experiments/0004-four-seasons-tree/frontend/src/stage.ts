@@ -1,8 +1,10 @@
-// Renderer, camera, light and the render loop. The tree (seed) and the look (season still) can be changed without
-// rebuilding the rest.
+// Renderer, camera, the clock and the render loop. One number, `year`, decides everything drawn in a frame: every
+// frame only sets uniforms from it. A new tree first grows (the opening), then the year runs and repeats.
+// The tree is built here; every timetable is built in a worker while the tree grows.
 
 import {
 	ACESFilmicToneMapping,
+	type BufferGeometry,
 	Color,
 	DirectionalLight,
 	Fog,
@@ -10,59 +12,134 @@ import {
 	HemisphereLight,
 	InstancedBufferAttribute,
 	InstancedMesh,
-	LineBasicMaterial,
 	LineSegments,
 	Mesh,
 	MeshStandardMaterial,
-	PCFSoftShadowMap,
+	PCFShadowMap,
 	PerspectiveCamera,
 	Scene,
-	ShaderMaterial,
+	type ShaderMaterial,
+	Vector2,
+	Vector3,
 	WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { createGround, createSky } from "@/scene/landscape";
+import { createBark, GROW_TIP } from "@/scene/bark";
 import {
-	createLeafDepthMaterial,
-	createLeafGeometry,
-	createLeafMaterial,
+	DRIFT_DIRECTION,
+	leafLightBlend,
+	smoothstep,
+	snowfall as snowfallAt,
+	snowOnWood,
+	timing,
+	YEAR_SECONDS,
+} from "@/scene/calendar";
+import {
+	createFoliageDepthMaterial,
+	createFoliageMaterial,
+	createQuad,
+	type FoliageKind,
+	updateFoliage,
+} from "@/scene/foliage-material";
+import { createGround, createSky } from "@/scene/landscape";
+import { createEnvironment, environmentAt } from "@/scene/seasons";
+import { quads, SNOWFLAKES } from "@/scene/sizes";
+import { createSnowfall, type Snowfall } from "@/scene/snowfall";
+import {
+	createBlossomTexture,
+	createFlakeTexture,
 	createLeafTexture,
-	setLeafLight,
-} from "@/scene/leaf-material";
-import { computeLeafLight, placeLeaves, type LeafSet } from "@/scene/leaves";
-import { looks, type Look, type LookName } from "@/scene/looks";
-import { growTree, type Tree } from "@/scene/tree";
+	createPetalTexture,
+} from "@/scene/textures";
+import type { TimedSet } from "@/scene/timetable";
+import type { TimetableRequest, TimetableResult } from "@/scene/timetable.worker";
+import { growTree } from "@/scene/tree";
 import { buildTubes, buildTwigs } from "@/scene/tree-geometry";
 
 export type StageStats = {
 	seed: number;
-	look: LookName;
 	branches: number;
-	tubeVertices: number;
-	twigSegments: number;
 	leaves: number;
-	height: number;
-	spread: number;
+	blossoms: number;
+	petals: number;
 	/** Milliseconds to grow the tree and build its geometry. */
 	treeMs: number;
-	/** Milliseconds to place the leaves and compute their light. */
-	leavesMs: number;
+	/** Milliseconds the worker took for the timetables; null until they arrive. */
+	timetableMs: number | null;
 	drawCalls: number;
 	triangles: number;
 };
 
 export type Stage = {
-	setSeed: (seed: number) => void;
-	setLook: (look: LookName) => void;
+	/** A new tree; it grows first unless `grow` is false. */
+	setSeed: (seed: number, grow: boolean) => void;
+	/** Grow the current tree again from nothing, then start the year at 0. */
+	regrow: () => void;
+	/** Jumps to a moment; ends a growth in progress. */
+	setYear: (year: number) => void;
+	setPlaying: (playing: boolean) => void;
+	/** The camera turns once around the tree per year. */
+	setTurning: (turning: boolean) => void;
 	dispose: () => void;
 };
 
-export function createStage(container: HTMLElement, onStats: (stats: StageStats) => void): Stage {
+/** Seconds of the opening growth, from the root to the farthest twig. */
+const GROW_SECONDS = 9;
+/** Seconds over which the glow of new growth fades once the tree is grown. */
+const GLOW_FADE_SECONDS = 1.5;
+
+const kinds = {
+	leaf: {
+		crownMix: 0.65,
+		translucency: 0.9,
+		throughColor: [1, 1.15, 0.45],
+		diffuseTransmission: 0.2,
+		bounce: 0.3,
+		openLength: timing.leaf.openLength,
+		turnLength: timing.leaf.turnLength,
+		goneLength: timing.leaf.goneLength,
+		drift: timing.leaf.drift,
+		hiddenOnTwig: false,
+		groundDarken: 0.8,
+	},
+	blossom: {
+		crownMix: 0.55,
+		translucency: 0.7,
+		throughColor: [1, 0.92, 0.95],
+		diffuseTransmission: 0.5,
+		bounce: 0.45,
+		openLength: timing.blossom.openLength,
+		turnLength: 0.01,
+		goneLength: timing.blossom.dropLength,
+		drift: 0,
+		hiddenOnTwig: false,
+		groundDarken: 1,
+	},
+	petal: {
+		crownMix: 0.6,
+		translucency: 0.6,
+		throughColor: [1, 0.92, 0.95],
+		diffuseTransmission: 0.4,
+		bounce: 0.35,
+		openLength: 0.002,
+		turnLength: 0.01,
+		goneLength: timing.petal.goneLength,
+		drift: timing.petal.drift,
+		hiddenOnTwig: true,
+		groundDarken: 0.95,
+	},
+} satisfies Record<string, FoliageKind>;
+
+export function createStage(
+	container: HTMLElement,
+	onStats: (stats: StageStats) => void,
+	onYear: (year: number, growing: boolean) => void,
+): Stage {
 	const renderer = new WebGLRenderer({ antialias: true });
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 	renderer.toneMapping = ACESFilmicToneMapping;
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = PCFSoftShadowMap;
+	renderer.shadowMap.type = PCFShadowMap;
 	container.appendChild(renderer.domElement);
 
 	const scene = new Scene();
@@ -97,130 +174,212 @@ export function createStage(container: HTMLElement, onStats: (stats: StageStats)
 	controls.minDistance = 2;
 	controls.maxDistance = 60;
 
-	const bark = new MeshStandardMaterial({ color: "#6b5a50", roughness: 0.92 });
-	const twigMaterial = new LineBasicMaterial({ color: "#4e3f38" });
-	const leafGeometry = createLeafGeometry();
-	const leafTexture = createLeafTexture();
-	const leafMaterial = createLeafMaterial(leafTexture);
-	const leafDepth = createLeafDepthMaterial(leafTexture);
+	const bark = createBark();
+	const textures = {
+		leaf: createLeafTexture(),
+		blossom: createBlossomTexture(),
+		petal: createPetalTexture(),
+		flake: createFlakeTexture(),
+	};
+	const geometries = {
+		leaf: createQuad(quads.leaf[0], quads.leaf[1], "base"),
+		blossom: createQuad(quads.blossom[0], quads.blossom[1], "center"),
+		petal: createQuad(quads.petal[0], quads.petal[1], "base"),
+	};
+	const materials = {
+		leaf: createFoliageMaterial(textures.leaf, kinds.leaf),
+		blossom: createFoliageMaterial(textures.blossom, kinds.blossom),
+		petal: createFoliageMaterial(textures.petal, kinds.petal),
+	};
+	const depths = {
+		leaf: createFoliageDepthMaterial(materials.leaf),
+		blossom: createFoliageDepthMaterial(materials.blossom),
+	};
 
 	const treeGroup = new Group();
-	scene.add(treeGroup);
-	let leafMesh: InstancedMesh | null = null;
+	const foliageGroup = new Group();
+	scene.add(treeGroup, foliageGroup);
+	let snowfall: Snowfall | null = null;
 
-	let seed = 1;
-	let lookName: LookName = "summer";
-	let tree: Tree | null = null;
-	let leafSet: LeafSet | null = null;
-	let base: Omit<StageStats, "drawCalls" | "triangles" | "leaves" | "leavesMs" | "look"> | null = null;
-	let leavesMs = 0;
-	let statsPending = false;
-
-	const look = (): Look => looks[lookName];
-
-	const clearTree = () => {
-		for (const child of treeGroup.children) {
-			if (child === leafMesh) continue;
+	const clearGroup = (group: Group) => {
+		for (const child of group.children) {
+			if (child instanceof InstancedMesh) child.dispose();
 			(child as Mesh | LineSegments).geometry.dispose();
 		}
-		treeGroup.clear();
-		leafMesh?.dispose();
-		leafMesh = null;
-		leafSet = null;
+		group.clear();
 	};
 
-	const buildLeaves = () => {
-		if (leafMesh) {
-			treeGroup.remove(leafMesh);
-			leafMesh.dispose();
-			leafMesh = null;
+	const addTimed = (set: TimedSet, geometry: BufferGeometry, material: ShaderMaterial, depth?: ShaderMaterial) => {
+		if (set.count === 0) return;
+		// The geometry is shared; the instance data lives on a clone.
+		const g = geometry.clone();
+		g.setAttribute("aTintA", new InstancedBufferAttribute(set.tintA, 3));
+		g.setAttribute("aTintB", new InstancedBufferAttribute(set.tintB, 3));
+		g.setAttribute("aCrown", new InstancedBufferAttribute(set.crown, 3));
+		g.setAttribute("aTimes", new InstancedBufferAttribute(set.times, 4));
+		g.setAttribute("aFall", new InstancedBufferAttribute(set.fall, 4));
+		g.setAttribute("aLight", new InstancedBufferAttribute(set.light, 4));
+		g.setAttribute("aLightGround", new InstancedBufferAttribute(set.lightGround, 2));
+		const mesh = new InstancedMesh(g, material, set.count);
+		mesh.instanceMatrix.array.set(set.matrices);
+		mesh.instanceMatrix.needsUpdate = true;
+		// Items fall and drift away from where the instance matrices put them.
+		mesh.frustumCulled = false;
+		if (depth) {
+			mesh.castShadow = true;
+			mesh.customDepthMaterial = depth;
 		}
-		if (!tree || !look().leaves) {
-			leavesMs = 0;
-			return;
+		foliageGroup.add(mesh);
+	};
+
+	let stats: StageStats | null = null;
+	let statsPending = false;
+
+	// Timetables come from a worker; a result for a seed that is no longer shown is dropped.
+	const worker = new Worker(new URL("./scene/timetable.worker.ts", import.meta.url), { type: "module" });
+	let requestId = 0;
+	worker.onmessage = (event: MessageEvent<TimetableResult>) => {
+		const result = event.data;
+		if (result.id !== requestId) return;
+		clearGroup(foliageGroup);
+		addTimed(result.leaves, geometries.leaf, materials.leaf, depths.leaf);
+		addTimed(result.blossoms, geometries.blossom, materials.blossom, depths.blossom);
+		addTimed(result.petals, geometries.petal, materials.petal);
+		if (stats) {
+			stats = {
+				...stats,
+				leaves: result.leaves.count,
+				blossoms: result.blossoms.count,
+				petals: result.petals.count,
+				timetableMs: result.ms,
+			};
+			statsPending = true;
+		}
+	};
+
+	// The clock. While the tree grows the year stays at 0, where nothing has opened yet.
+	let year = 0;
+	let playing = true;
+	let turning = true;
+	let growing = false;
+	let growSeconds = 0;
+	let glowSeconds = GLOW_FADE_SECONDS;
+	let last: number | null = null;
+	let lastReported = -1;
+	let lastYearForCamera = 0;
+
+	const startGrowth = () => {
+		growing = true;
+		growSeconds = 0;
+		glowSeconds = 0;
+		year = 0;
+	};
+	const endGrowth = () => {
+		growing = false;
+		growSeconds = GROW_SECONDS;
+		glowSeconds = GLOW_FADE_SECONDS;
+	};
+
+	const setSeed = (seed: number, grow: boolean) => {
+		clearGroup(treeGroup);
+		clearGroup(foliageGroup);
+		if (snowfall) {
+			scene.remove(snowfall.points);
+			snowfall.dispose();
 		}
 		const start = performance.now();
-		leafSet ??= placeLeaves(tree, seed);
-		computeLeafLight(leafSet, look().sunDirection);
-		leavesMs = performance.now() - start;
+		const tree = growTree(seed);
+		const tubes = buildTubes(tree);
+		const twigs = buildTwigs(tree);
+		bark.prepareTwigs(twigs);
+		const treeMs = performance.now() - start;
+		const trunk = new Mesh(tubes, bark.material);
+		trunk.castShadow = true;
+		trunk.receiveShadow = true;
+		trunk.customDepthMaterial = bark.depthMaterial;
+		treeGroup.add(trunk, new LineSegments(twigs, bark.twigMaterial));
+		controls.target.set(0, tree.height * 0.45, 0);
 
-		// The geometry is shared; the instance data lives on a clone so a rebuild leaves the shared one clean.
-		const geometry = leafGeometry.clone();
-		geometry.setAttribute("aTint", new InstancedBufferAttribute(leafSet.tints, 3));
-		geometry.setAttribute("aCrown", new InstancedBufferAttribute(leafSet.crown, 3));
-		geometry.setAttribute("aLight", new InstancedBufferAttribute(leafSet.light, 2));
-		const mesh = new InstancedMesh(geometry, leafMaterial, leafSet.count);
-		mesh.instanceMatrix.array.set(leafSet.matrices);
-		mesh.instanceMatrix.needsUpdate = true;
-		mesh.computeBoundingSphere();
-		mesh.castShadow = true;
-		mesh.customDepthMaterial = leafDepth;
-		leafMesh = mesh;
-		treeGroup.add(mesh);
-	};
+		snowfall = createSnowfall(SNOWFLAKES, seed, textures.flake);
+		scene.add(snowfall.points);
 
-	const applyLook = () => {
-		const l = look();
-		(scene.background as Color).copy(l.horizon);
-		fog.color.copy(l.horizon);
-		fog.near = l.fogNear;
-		fog.far = l.fogFar;
-		const skyUniforms = (sky.material as ShaderMaterial).uniforms;
-		skyUniforms.uZenith.value.copy(l.zenith);
-		skyUniforms.uHorizon.value.copy(l.horizon);
-		(ground.material as MeshStandardMaterial).color.copy(l.ground);
-		hemi.color.copy(l.skyLight);
-		hemi.groundColor.copy(l.ground);
-		hemi.intensity = l.hemiIntensity;
-		sun.color.copy(l.sunColor);
-		sun.intensity = l.sunIntensity;
-		sun.position.copy(l.sunDirection).normalize().multiplyScalar(25);
-		sun.target.position.set(0, 0, 0);
-		setLeafLight(leafMaterial, {
-			sunDirection: l.sunDirection,
-			sunColor: l.sunColor,
-			sunIntensity: l.sunIntensity,
-			skyColor: l.skyLight,
-			groundColor: l.ground,
-			hemiIntensity: l.hemiIntensity,
-		});
-	};
+		requestId++;
+		worker.postMessage({ id: requestId, seed } satisfies TimetableRequest);
+		if (grow) startGrowth();
+		else endGrowth();
 
-	const report = () => {
+		stats = {
+			seed,
+			branches: tree.branches.length,
+			leaves: 0,
+			blossoms: 0,
+			petals: 0,
+			treeMs,
+			timetableMs: null,
+			drawCalls: 0,
+			triangles: 0,
+		};
 		statsPending = true;
 	};
 
-	const setSeed = (next: number) => {
-		seed = next;
-		clearTree();
-		const start = performance.now();
-		tree = growTree(seed);
-		const tubes = buildTubes(tree);
-		const twigs = buildTwigs(tree);
-		const treeMs = performance.now() - start;
-		const trunk = new Mesh(tubes, bark);
-		trunk.castShadow = true;
-		trunk.receiveShadow = true;
-		treeGroup.add(trunk, new LineSegments(twigs, twigMaterial));
-		controls.target.set(0, tree.height * 0.45, 0);
-		base = {
-			seed,
-			branches: tree.branches.length,
-			tubeVertices: tubes.getAttribute("position").count,
-			twigSegments: twigs.getAttribute("position").count / 2,
-			height: tree.height,
-			spread: tree.spread,
-			treeMs,
-		};
-		buildLeaves();
-		report();
+	const env = createEnvironment();
+	const wind = new Vector3();
+	const drawingSize = new Vector2();
+	const up = new Vector3(0, 1, 0);
+	const offset = new Vector3();
+	const frame = {
+		year: 0,
+		lightBlend: 0,
+		wind,
+		sunDirection: env.sunDirection,
+		sunColor: env.sunColor,
+		sunIntensity: 0,
+		skyColor: env.skyLight,
+		groundColor: env.ground,
+		hemiIntensity: 0,
 	};
 
-	const setLook = (name: LookName) => {
-		lookName = name;
-		applyLook();
-		buildLeaves();
-		report();
+	const applyYear = () => {
+		environmentAt(year, env);
+		(scene.background as Color).copy(env.horizon);
+		fog.color.copy(env.horizon);
+		fog.near = env.fogNear;
+		fog.far = env.fogFar;
+		const skyUniforms = (sky.material as ShaderMaterial).uniforms;
+		skyUniforms.uZenith.value.copy(env.zenith);
+		skyUniforms.uHorizon.value.copy(env.horizon);
+		(ground.material as MeshStandardMaterial).color.copy(env.ground);
+		hemi.color.copy(env.skyLight);
+		hemi.groundColor.copy(env.ground);
+		hemi.intensity = env.hemiIntensity;
+		sun.color.copy(env.sunColor);
+		sun.intensity = env.sunIntensity;
+		sun.position.copy(env.sunDirection).multiplyScalar(25);
+		bark.setSnow(snowOnWood(year));
+
+		frame.year = year;
+		frame.lightBlend = leafLightBlend(year);
+		frame.sunIntensity = env.sunIntensity;
+		frame.hemiIntensity = env.hemiIntensity;
+		wind.set(DRIFT_DIRECTION[0], 0, DRIFT_DIRECTION[1]).multiplyScalar(env.wind);
+		for (const material of Object.values(materials)) updateFoliage(material, frame);
+
+		// Pixels per metre at one metre from the camera, for the size of the snowflakes.
+		const pixelsPerUnit = (camera.projectionMatrix.elements[5] * renderer.getDrawingBufferSize(drawingSize).y) / 2;
+		snowfall?.update(year, snowfallAt(year), pixelsPerUnit);
+	};
+
+	/**
+	 * Turning: the camera's angle around the tree follows the year, one turn per year, so the loop still has no seam
+	 * and a still of any moment includes the camera. Applied as a change, so a drag by hand adds to it.
+	 */
+	const turnCamera = () => {
+		let change = year - lastYearForCamera;
+		change -= Math.round(change); // the shortest way round, across the seam too
+		lastYearForCamera = year;
+		if (!turning || change === 0) return;
+		offset.subVectors(camera.position, controls.target).applyAxisAngle(up, change * Math.PI * 2);
+		camera.position.copy(controls.target).add(offset);
 	};
 
 	const resize = () => {
@@ -232,38 +391,73 @@ export function createStage(container: HTMLElement, onStats: (stats: StageStats)
 	const observer = new ResizeObserver(resize);
 	observer.observe(container);
 	resize();
-	applyLook();
 
-	renderer.setAnimationLoop(() => {
+	renderer.setAnimationLoop((time) => {
+		// A sum of frame times: after a hidden tab the clock moves on by at most a quarter of a second.
+		const dt = last === null ? 0 : Math.min(time - last, 250) / 1000;
+		last = time;
+		if (growing) {
+			if (playing) growSeconds += dt;
+			if (growSeconds >= GROW_SECONDS) {
+				growing = false;
+				growSeconds = GROW_SECONDS;
+			}
+		} else {
+			glowSeconds = Math.min(GLOW_FADE_SECONDS, glowSeconds + dt);
+			if (playing) year = (year + dt / YEAR_SECONDS) % 1;
+		}
+		// Eased: slow from the root, fast through the limbs, slowing again into the twigs.
+		const front = smoothstep(0, 1, growSeconds / GROW_SECONDS) * (1 + GROW_TIP);
+		bark.setGrowth(growing || glowSeconds < GLOW_FADE_SECONDS ? front : 2, 1 - glowSeconds / GLOW_FADE_SECONDS);
+
+		applyYear();
+		turnCamera();
 		controls.update();
 		renderer.render(scene, camera);
-		if (statsPending && base) {
-			onStats({
-				...base,
-				look: lookName,
-				leaves: leafMesh ? leafMesh.count : 0,
-				leavesMs,
-				drawCalls: renderer.info.render.calls,
-				triangles: renderer.info.render.triangles,
-			});
+		if (Math.abs(year - lastReported) > 0.002 || growing) {
+			lastReported = year;
+			onYear(year, growing);
+		}
+		if (statsPending && stats) {
+			onStats({ ...stats, drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
 			statsPending = false;
 		}
 	});
 
 	return {
 		setSeed,
-		setLook,
+		regrow: startGrowth,
+		setYear: (next) => {
+			if (growing) endGrowth();
+			year = ((next % 1) + 1) % 1;
+			lastReported = -1;
+		},
+		setPlaying: (next) => {
+			playing = next;
+		},
+		setTurning: (next) => {
+			turning = next;
+		},
 		dispose: () => {
 			renderer.setAnimationLoop(null);
+			worker.terminate();
 			observer.disconnect();
 			controls.dispose();
-			clearTree();
+			clearGroup(treeGroup);
+			clearGroup(foliageGroup);
+			snowfall?.dispose();
 			for (const mesh of [sky, ground]) {
 				mesh.geometry.dispose();
 				(mesh.material as ShaderMaterial | MeshStandardMaterial).dispose();
 			}
-			for (const disposable of [bark, twigMaterial, leafGeometry, leafTexture, leafMaterial, leafDepth]) {
-				disposable.dispose();
+			bark.dispose();
+			for (const d of [
+				...Object.values(textures),
+				...Object.values(geometries),
+				...Object.values(materials),
+				...Object.values(depths),
+			]) {
+				d.dispose();
 			}
 			renderer.dispose();
 			renderer.domElement.remove();

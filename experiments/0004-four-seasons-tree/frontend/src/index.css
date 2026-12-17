@@ -62,13 +62,13 @@ body,
 	font-variant-numeric: tabular-nums;
 }
 
-.looks {
+.seasons {
 	display: flex;
 	gap: 4px;
 	margin-top: 6px;
 }
 
-.looks button {
+.seasons button {
 	padding: 1px 8px;
 	border: 1px solid #999;
 	border-radius: 4px;
@@ -76,8 +76,52 @@ body,
 	cursor: pointer;
 }
 
-.looks button.active {
+.seasons button.active {
 	border-color: #333;
 	background: #333;
 	color: #fff;
+}
+
+.clock {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 6px;
+	font-variant-numeric: tabular-nums;
+}
+
+.clock .play {
+	width: 52px;
+	border: 1px solid #999;
+	border-radius: 4px;
+	background: #fff;
+	cursor: pointer;
+}
+
+.slider {
+	display: block;
+	width: 100%;
+	margin: 6px 0 0;
+}
+
+.options {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 6px;
+}
+
+.options label {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+}
+
+.options button {
+	padding: 1px 8px;
+	border: 1px solid #999;
+	border-radius: 4px;
+	background: #fff;
+	cursor: pointer;
 }

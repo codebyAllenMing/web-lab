@@ -171,11 +171,111 @@ panel with the seed and counts.
 - Cost: the light computation runs once per tree and sun direction. The panel shows its time; headless Chrome with
   `--virtual-time-budget` shows 0 ms, so read it in a real browser.
 
+## Step 3: stills of spring, autumn and winter
+
+- One row per season in `scene/looks.ts`, now also saying what hangs on the tree (`crown`: none, leaves, blossom),
+  its palette, the share still on the tree, what lies under it (`litter`), snow on the wood and snowfall.
+- Code split by job: `foliage.ts` places anything on the twigs (leaves and blossoms share it, with a `Placement`
+  each), `litter.ts` what has let go, `crown-light.ts` the light grid, `foliage-material.ts` one shader for all of
+  them, `textures.ts` the canvas pictures, `bark.ts` the wood with snow.
+- Blossoms and leaves are two sets of instances (an open question before): each has its own placement, picture and
+  quad. A blossom quad is a bunch of three five-petalled flowers.
+- Colour by cluster through `hash01(seed, cluster, …)` instead of the random stream: the same branch keeps its place
+  in the palette when the palette changes (summer green → autumn red), which step 4 needs.
+- Autumn: 65 % of the leaves stay, chosen by each leaf's fixed random number; the light grid is built from those, so
+  the thinner crown lets more light through. Fallen leaves start at a random leaf of the full set and drift sideways
+  (σ 1.2 m on the ground), so they lie under the crown.
+- Litter is lit through the crown's grid as well: the grid march now continues through cells outside the grid
+  instead of stopping, so a point on the ground under the crown is shaded.
+- Winter: snow on the tubes by the upward part of the view-space normal against view-space up (`onBeforeCompile` on
+  `MeshStandardMaterial`). Twigs drawn as lines (an open question before) take snow by how level each segment lies,
+  written as vertex colours.
+- Shaded blossoms turned olive: the light from below was the green lawn times the hemisphere light. The foliage shader
+  now takes the light from below half way to the sky light.
+- Petals and leaves in the air with their own normal: half of them faced away from the sun and showed as dark specks.
+  They are shaded as if facing up, like those on the ground.
+- Cost: building the foliage and its light takes about 300 ms (autumn: 35,000 on the tree and 16,400 fallen, 12
+  marches each). Fine for a still; too slow to redo per frame when the sun moves in step 4.
+- More snow, after a first look: with the edge fixed at `smoothstep(0.25, 0.65, up)` the amount only made a thin line
+  whiter. The edge now moves down the flanks as the amount grows. Most limbs are above the camera, so their tops are
+  hardly seen: thicker snow would need geometry that stands out in the silhouette.
+- Spring read grey: in the shade, the grey-blue sky light times a pale pink is grey. Two terms in the foliage shader,
+  for every season:
+  - Light bounced between neighbours: where the sky is hidden (`1 - aLight.y`), skylight arrives tinted by albedo
+    squared (two bounces), scaled to a fixed brightness `bounce` (leaves 0.3, blossoms 0.45, petals 0.35). It
+    replaces the grey floor of 0.3: about the same brightness, but the colour of the crown. Shaded blossoms turned
+    rose, the inside of the summer crown deep green instead of grey-black, shaded autumn reds deeper.
+  - Diffuse transmission: the sun on the far side of the blade comes through from any angle,
+    `diffuseTransmission` × `dot(-own normal, sun)` (leaves 0.2, blossoms 0.5, petals 0.4).
+  Not tried yet: a more saturated palette.
+- Then 30 % more blossoms (60 bunches per metre instead of 46, 5 to 9 at a tip instead of 4 to 7): about 71,000
+  bunches, fewer holes, the limbs hidden more. Spring is now the heaviest still: 404k triangles, and about 600 ms to
+  place the blossoms and petals and compute their light.
+
+## Step 4: the year in motion
+
+- `scene/calendar.ts`: the clock (60 s a year, 0 = start of spring), when snow lies and falls, and the windows from
+  which every item draws its times. `scene/seasons.ts`: one row of light and colour per season, placed at the middle
+  of it; any moment blends the two rows around it (smoothstep, colours gamma-encoded) and lays snow over the ground.
+- `scene/timetable.ts`: per item, once: open, turn, let go, gone; falling speed, swing, a random number; light on the
+  tree (two crowns) and where it lands. The landing point uses the same formula as the shader, so the light on the
+  ground is taken where the item really lands, and the leaf on the ground is the one that fell.
+- `foliage-material.ts`: one GLSL function `animate()` for the state at `uYear`: size 0 before it opens; on the twig,
+  swaying with the wind; falling (down at its speed, drifting with the wind, swinging from side to side starting at
+  zero, tumbling, turned flat in the last half second); on the ground; shrinking when gone. The shadow uses a
+  `ShaderMaterial` with the same function as `customDepthMaterial`: three.js 0.187 keeps the shadow map in a depth
+  texture, so only position and the cut-out matter, and the shadow falls with the leaf.
+- Petals are a set of their own (30,000), each tied to a blossom bunch and letting go when that bunch shrinks. Leaves
+  fall themselves; the separate fallen sets of step 3 are gone.
+- Light while the sun moves: the grid march takes 0.3 to 0.6 s per set, too slow per frame. Computed at load for the
+  crowns that matter (blossoms with the spring sun; leaves with the summer sun and full crown, and with the autumn
+  sun and the leaves still on at 0.7; where each item lands) and blended in the shader. About 1.8 s at load, on the
+  main thread.
+- Twig snow moved from vertex colours to the shader (`aLevel` per segment, the amount a uniform), since the amount
+  now changes every frame.
+- Seamless loop: everything an item does happens within one year (open from 0.02, gone by 0.97); periodic motion
+  (wind sway, snowflakes falling and swaying) makes whole cycles per year; snow melts by 0.995. Checked by diffing
+  neighbouring frames around the seam: 0.9995 → 0 differs as much as any other pair (mean 0.10 to 0.13 of 255,
+  0.25 % of pixels above 16).
+- Time-lapse again: at real speeds (1 to 1.6 m/s for a leaf, 4 s from the crown) a third of the 15 s autumn was
+  spent falling, and the crown became a wall of leaves in the air; petals the same. Falling now 3 to 4.5 m/s for
+  leaves, 1.6 to 2.4 for petals, with the drift raised so they land as far out as before.
+- Leaves lay on top of the snow: they now vanish (0.81 to 0.86) as the snow on the ground rises (0.8 to 0.88).
+- Snowflakes next to the camera grew into white discs: point size capped at 6 px (× pixel ratio).
+- A leaf that let go switched its shading normal from the crown's to up at once and blinked: blended over 0.5 s.
+- Not done: fireflies at dusk (summer, in the season table), wind on the branches themselves.
+
+## Step 5: the opening growth, a time slider, turning the camera
+
+- Growth is a reveal (`bark.ts`): tubes and twigs carry `aPath`, the path distance from the root over the largest one.
+  A front `uGrow` moves from 0 to 1 in 9 s, eased; nothing beyond it is drawn (`discard`); behind it the tube narrows
+  to a point (vertices pulled toward `aCenter`, the centre of their ring, a new attribute) instead of showing an open
+  cut; a band behind the front glows green-yellow (`totalEmissiveRadiance`), fading out 1.5 s after the tree is grown.
+  The trunk's `customDepthMaterial` applies the same rule, so the shadow grows with the tree. While it grows the
+  year stays at 0, where nothing has opened yet; the year starts when it is grown.
+- The timetables moved to a worker (`timetable.worker.ts`, `new Worker(new URL(...), { type: "module" })`, nothing to
+  configure in Vite 8). The worker grows the same tree again from the seed; results come back as transferred typed
+  arrays, and a result for a seed no longer shown is dropped. They arrive after about 1.8 s, while the trunk grows.
+- Turning the camera: its angle around the tree follows the year, one turn per year, applied as a change each frame
+  (the shortest way round, across the seam too). The loop keeps its seam, a still of any moment includes the camera,
+  and a drag by hand adds to it. It showed the back-lit side for the first time: leaves and autumn reds glow.
+- Slider: sets the year (and ends a growth in progress). `?year=` and `?grow=0` skip the opening.
+- three.js 0.187 removed `PCFSoftShadowMap` (falls back to `PCFShadowMap` with a console warning): now `PCFShadowMap`.
+- Seen from headless Chrome: `--virtual-time-budget` does not run the worker and the growth never advanced, and
+  `--timeout` did not wait. A small script over the DevTools protocol (Node 24 has `WebSocket` and `fetch` built in,
+  no package) with real waiting renders both.
+- Seasons retimed after a first look ("summer is long, spring and winter short"). The sky changed by quarters, but
+  a season is seen by what the tree shows, and the windows had been placed by feel: blossoms about 9 s, the green
+  crown 18 s (summer has no event of its own; it is the gap between leaves out and turning), autumn 17 s, full snow
+  6 s (snow first settles, then melts, and 0.95 to 0.02 was a bare tree with nothing happening). Now
+  `seasonStart` = 0, 0.25, 0.47, 0.73, the rows of the season table at their middles, and the windows inside them:
+  blossoms open from 0.01 and let go from 0.14 to 0.23, leaves open 0.18 to 0.27, turn from 0.47, fall by 0.70 and
+  vanish by 0.795 under the snow, snow falls 0.72 to 0.95 and lies on the wood 0.74 to 0.995. Seen: about 12 s of
+  blossom, 15 s of green, 13 s of autumn colour, 13 s of snow. The windows of step 4 above are superseded.
+- The seam checked again with the camera turning: 0.9995 → 0 differs as much as its neighbours (mean 2.6 of 255; the
+  whole picture turns 0.18° a frame).
+
 ## Open questions
 
 - How many leaves are needed for a full crown: about 53,000 quads at 1.7 × leaf size look full. Cost on an M2 not
   measured yet (step 6).
-- The light inside the crown depends on the sun: when the sun moves over the year, recompute per frame, per season,
-  or move it to the GPU?
-- Whether blossoms and leaves share one set of instances or are two.
-- How twigs carry snow.
