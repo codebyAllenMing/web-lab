@@ -538,6 +538,157 @@ Film mode's camera sampled 60 times a second over the whole timeline (4140 momen
 - Run again in full with the output kept: 2070 frames in 23 min, 210 MB, no error, nothing left running. The frames
   around 13.2 s go from the thaw shot straight to the blossom shot.
 
+## Film, stage 3: one leaf, fireflies, light per shot, grade and grain
+
+### Summer dusk and fireflies
+
+- (Replaced: see "the summer evening, redone" below.) A summer evening on the clock (`dusk` in calendar.ts: falling
+  0.37 to 0.39, dark until 0.445, light by 0.465),
+  laid over the summer row in `environmentAt`: deep blue zenith, orange horizon, an orange sun at 10° in the
+  west-north-west, less sky light. Free mode sees it too. The sun no lower than 10°: the crown's shadow, some 40 m
+  long, would run past the far plane of the shadow camera. The environment keys (stage 1) follow it on their own.
+- `scene/fireflies.ts`: 260 points low under and around the crown. Each drifts around a home of its own along three
+  sines and blinks on one (on for about a fifth of the cycle), all whole numbers of cycles per year (drift 9 to 16,
+  blink 24 to 44, rounded when built), with `fract(cycles × year)` before the sine for float precision. So each is
+  back where it started when the year comes round, although they are only out at dusk. Linear light 14 × green-yellow
+  at the top of a blink: the bloom takes them. Additive, no fog (fog would add its colour instead of fading them),
+  and they write depth, so the depth of field blurs each by its own distance: near the camera they are discs.
+- Out only once it is fairly dark (`smoothstep(0.5, 1, dusk)`): at the edges of dusk they showed against a day sky.
+- A shot of its own, "fireflies" (0.375 to 0.455): low, into the setting sun, the tree a silhouette, opened up 0.6 stops.
+
+### Light and grade per shot, grain
+
+- Each shot has, with its camera: exposure in stops, warmth, saturation, contrast and bloom strength, blended within
+  the shot like the camera and changing at cuts (`shot()` in film.ts applies one look to both ends of a move). The
+  sun and sky stay the clock's, which free mode shares: a shot is lit the way a film is graded, shot by shot.
+  Spring slightly warm and bright, summer backlight warm and contrasty, dusk opened up, autumn warm and saturated,
+  winter cool and desaturated.
+- The closing pass (post.ts), in order: ACES with the shot's exposure, white balance (warmth: red up, blue down) and
+  saturation in display-linear light, vignette, sRGB, contrast as an S-curve on display values, grain, dither.
+- Grain: two hashes per CSS pixel (so the same size at DPR 1 and 2), strongest in the mid-tones, new every 1/30 s of
+  the timeline: the frame number comes from the clock, so a still is still a function of it. Film mode only (0.035),
+  with a vignette of 0.28 instead of 0.22.
+
+### Following one leaf
+
+- A shot "one leaf" (0.64 to 0.70; "leaves fall" now ends at 0.64). The stage chooses the leaf when the timetables
+  arrive: one that lets go at 0.655 to 0.662, high and near the crown's edge, yellow or orange (a red leaf was lost
+  among the others, on the tree and on the ground), swinging little; the same leaf for the same seed.
+- Where the leaf is, on the CPU: `itemPosition` in timetable.ts, the position part of `animate()` (sway on the twig,
+  drift and swing while falling, lying on the ground), next to `landing`, which already had a piece of it. Checked
+  against the GPU: the leaf shader has a measuring switch (`uProbe`, an instance index) that draws only that leaf, as
+  a 6 px square on the anchor `animate()` computes; `Stage.probeLeaf` renders it into a target with only the leaves'
+  layer, finds the square's centre and projects the CPU position with the same camera. 13 moments from the twig to
+  the ground at 1920 × 1080: 0.11 to 0.54 px apart, within the square's own quantisation (its centre falls on a half
+  pixel). A first run found every pixel "red": `scene.background` is drawn whatever the camera's layers, and an autumn
+  horizon has a red channel above 128.
+- The camera: outward from the trunk 2.4 m, from 0.8 m below the leaf on the twig (the leaf against the sky) to 1 m
+  above it on the ground (from 0.35 m the leaf lying flat was a line). It moves along the leaf's path with a smoothed
+  progress (starting a third of a fall before the let-go, settling after the landing), looks at the path plus half the
+  swing (none of it put the leaf 240 px off centre, all of it shook the view), and focuses on the leaf. Aperture 0.045:
+  at 0.014 the leaves around it were as sharp as it.
+- The leaf starts falling at full speed and stops dead (a time-lapse timetable; animate() also drops the twig's sway
+  when the leaf lets go, a jump of a few centimetres). Looking straight at it turned the camera with a jolt at both
+  moments: 2656 °/s² at the landing. The camera now looks at where the leaf is at a softened time (quadratic over
+  0.12 of a fall at each end): 304 °/s², velocity continuous.
+
+### Checked
+
+- Camera, 60 samples a second over the timeline: the largest change of velocity between neighbouring samples is
+  0.005 to 0.036 m/s in every shot but "one leaf" (0.09 m/s; 5.4 m/s² as it starts to follow the fall, 50 °/s at
+  most). The growth into the year and the seam as before. No kept point leaves the 90 % safe area; the followed leaf
+  stays within 0.14 of the centre.
+- 500 moments in film mode, panel hidden, cuts left out (both pairs touching a cut that falls on a sample, since
+  `setYear` lands a round year a hair early). Largest ratio of a pair to its neighbours: 1.51 at 0.448 (fireflies
+  blinking at dusk), 1.49 at 0.418 and 0.342 (the sun in and out of the leaves), 1.41 at 0.658 (the followed leaf lets
+  go). The seam pair 0.998 → 0: 1.00 × its neighbours; year 0 and year 1 identical. Every pair differs more than in
+  stage 2 (7.3 against 4.0 of 255 at the seam): the grain is new in every frame.
+- Video: `pnpm export --mode film`, 2070 frames in 29 min (the machine throttled), no error, no Chrome left running.
+  445 MB at CRF 18 against 210 MB in stage 2: grain new in every frame does not compress. A higher `--crf` or less
+  grain would bring it down; not tried.
+
+### Cost, and what thermal throttling does to measuring it
+
+Playing film mode (rAF intervals over 600 frames, from several moments; KNOWLEDGE's continuous bench is unreliable in
+film mode, see stage 2), frames over 20 ms:
+
+| after | DPR 1 | DPR 2 |
+|---|---|---|
+| stage 2 (start of stage 3) | 0 everywhere | 51 to 92 of 600 |
+| dusk and fireflies | 0 | 58 to 92 (65 to 90 around dusk) |
+| grade and grain | 0 | 60 to 94 |
+| following the leaf | 0 (once 15 at 0.33) | 63 to 146 over two runs |
+
+- The numbers drift with the machine's state more than with the changes. Two causes found:
+  - A measuring script that ended normally still left its Chrome running: `chrome.kill()` sends SIGTERM and Node exits
+    before Chrome does. One kept rendering for minutes and made every later number worse. All scratch scripts now kill
+    Chrome with SIGKILL on exit.
+  - The MacBook Air M2 has no fan: after about ten minutes of full GPU load it throttles. The same setting measured
+    0 to 17 frames over 20 ms in one round and 345 to 600 in the next.
+- Options, measured in one round after three minutes of rest, interleaved, DPR 2, frames over 20 ms of 600 (from
+  0.17 / 0.38 / 0.645):
+
+  | option | 0.17 | 0.38 | 0.645 |
+  |---|---|---|---|
+  | as it is | 74 | 109 | 92 |
+  | A: film mode at DPR 1.5 at most | 0 | 12 | 0 |
+  | B: depth of field at 720 rows at most | 0 | 17 | 0 |
+  | C: MSAA 2× instead of 4× | 35 | 82 | 66 |
+
+  Chosen: B, as `DOF_ROWS` in post.ts, and only for pictures of more than 1080 rows (the switch measured took every
+  picture to 720 rows, a 1080p video too; the video keeps the blur at full size). Measured again after a rest:
+  DPR 1 none over 20 ms; DPR 2 0 / 22 / 16 / 0 / 0 of 600 from 0.17 / 0.33 / 0.38 / 0.645 / 0.74, against 51 to 146
+  before. The price, seen at 100 % on a DPR 2 still: the edges of bokeh discs (petals near the camera) step and show
+  faint streaks, from scaling 720 rows up 2.5 times; the sharp parts are untouched. 900 rows would be a middle way;
+  not measured.
+
+## Film, stage 3, continued: the summer evening, redone
+
+The first evening read as a glitch, not an evening. Day to night took 0.37 to 0.39 of the year (10 % to 90 % in
+0.72 s) and all fireflies came out within it (one `smoothstep` of dusk for all of them, each with its own threshold
+on it). Night to day ran 0.445 to 0.465, across the cut at 0.455: "turning" opened half dark and brightened in 0.6 s.
+
+- **Falls as a golden hour, within one shot.** `summerEvening.falls` = 0.31 to 0.375 (calendar.ts), exactly the
+  "into the light" shot (film.ts takes its start and end from there): the sun lowers and warms through the whole
+  shot, 10 % to 90 % in 2.4 s, and the cut to "fireflies" lands on an evening that is complete. Ending at 0.39
+  first, as a tail into the fireflies shot, left 0.4 stops of change in its first second; ending at the cut leaves
+  that shot one light throughout.
+- **Ends at the cut, not inside a shot.** `dusk` is 1 until `summerEvening.ends` (0.455, the cut from "fireflies"
+  to "turning") and 0 from there: a step, hidden in the cut. The fireflies go home before it (below).
+- **The environment keys need a key on that step.** They are placed by walking the year in 6000 steps; the step
+  falls between two of them (or on one, by float rounding, on the evening side), so the frames after the cut until
+  the next step kept the evening's environment. `placeKeys` adds `summerEvening.ends` as a key of its own.
+- **Exposure follows the evening.** Through "into the light" the scene's light falls 3.5 stops and the shot ended
+  almost black, then the fireflies shot (+0.6 stops of its own) opened brighter: dark, then light, across the cut.
+  Now film mode opens up by `EVENING_EXPOSURE × dusk` (0.8 stops) on top of every shot's own exposure, and the
+  fireflies shot has none of its own. Light × exposure is continuous across the cut at 0.375.
+- **Fireflies at times of their own** (`timing.firefly`, the timetable way): each draws when it comes out, in
+  0.385 to 0.42 with a square root (few first, more as it gets darker: about 15 in the first half second), and when
+  it goes home, evenly in 0.425 to 0.45; fading in or out over 0.003 (0.2 s). All are gone 0.15 s before the cut.
+  Their drift and blink stay whole cycles per year; the seam is untouched (they are out only mid-year).
+- **Free mode has no evening** (`environmentAt(year, out, withEvening)`; separate environment keys per mode;
+  fireflies off). Chosen over slowing it down: without a cut the way back from evening to day is either a jump or
+  the sun climbing back up in the west, and a fall and return slow enough (over 2 s each, with the dark between)
+  takes some 0.15 of the year from summer. Free mode is for looking at the tree in a season; the evening is a
+  scene of the film.
+
+Checked at 60 Hz from 0.31 to 0.48 (613 frames, `?mode=film`, seed 1): `dusk`, the scene's light (sun × its colour's
+luminance × its height + sky light, in stops, plus the shot's exposure) and the mean luminance of each picture.
+
+| | before | after |
+|---|---|---|
+| dusk, largest change per frame | 0.021 | 0.0064 |
+| dusk 10 % → 90 % | 0.72 s | 2.38 s (whole fall 3.9 s, one shot) |
+| dusk 90 % → 10 % | 0.72 s, inside "turning" | at the cut, one frame |
+| light × exposure, "into the light", worst 0.5 s / 2 s | – | 0.57 / 1.99 stops (a steady fall over 3.9 s) |
+| light × exposure, "fireflies" and "turning" | – | 0.00 / 0.04 stops in any 0.5 s |
+| light × exposure across the cut at 0.375 | – | −0.00 stops |
+| free mode, light, worst 2 s | – | 0.17 stops (the seasons alone) |
+
+The picture's mean changes inside "fireflies" (up to 0.7 stops in 0.5 s) come from the fireflies themselves,
+blinking and glowing through the bloom; the light under them is flat. Across the cuts the picture jumps (+1.6 and
++1.2 stops) by framing: a silhouette against the sky, then the horizon.
+
 ## Current files (frontend/src)
 
 Steps 2 and 3 name files that later steps replaced: `looks.ts` became `scene/seasons.ts` (light and colour per
@@ -551,6 +702,7 @@ shader for leaves, blossoms and petals) and `scene/timetable.worker.ts`.
   scene) and ground. `scene/environment.ts`: the sky as `scene.environment`, redone at fixed keys.
 - `scene/post.ts`: HDR target, bloom, tone mapping, vignette.
 - `scene/film.ts`: film mode, the shot list and the camera at any moment.
+- `scene/fireflies.ts`: fireflies at summer dusk.
 - `scene/crown-light.ts`: the light grid. `scene/textures.ts`: canvas pictures. `scene/snowfall.ts`: flakes.
 - `scene/sizes.ts`: quad sizes and blocking areas shared with the worker. `scene/random.ts`: seeded streams, `hash01`.
 - `../scripts/export-video.mjs`: the video export (`pnpm export`).

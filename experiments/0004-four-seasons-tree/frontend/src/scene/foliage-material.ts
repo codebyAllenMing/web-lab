@@ -179,6 +179,9 @@ export function createFoliageMaterial(map: CanvasTexture, kind: FoliageKind): Sh
 				uGoneLength: { value: kind.goneLength },
 				uHiddenOnTwig: { value: kind.hiddenOnTwig ? 1 : 0 },
 				uLightBlend: { value: 0 },
+				// Measurement only (Stage.probeLeaf): draw just this instance, as a square on its anchor.
+				uProbe: { value: -1 },
+				uProbePixels: { value: new Vector2() },
 			},
 		]),
 		vertexShader: /* glsl */ `
@@ -192,6 +195,8 @@ export function createFoliageMaterial(map: CanvasTexture, kind: FoliageKind): Sh
 			varying vec3 vTint;
 			varying vec2 vLight;
 			varying vec3 vWorldPos;
+			uniform float uProbe;
+			uniform vec2 uProbePixels;
 			#include <fog_pars_vertex>
 			void main() {
 				Item item = animate(position);
@@ -207,9 +212,22 @@ export function createFoliageMaterial(map: CanvasTexture, kind: FoliageKind): Sh
 				vec4 mvPosition = viewMatrix * vec4(vWorldPos, 1.0);
 				gl_Position = projectionMatrix * mvPosition;
 				#include <fog_vertex>
+				if (uProbe >= 0.0) {
+					// Where animate() puts this item's anchor (local 0), drawn as a small square; every other item off
+					// screen. The CPU's formula (timetable.ts, itemPosition) is checked against it.
+					if (abs(float(gl_InstanceID) - uProbe) > 0.5) {
+						gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+					} else {
+						Item anchor = animate(vec3(0.0));
+						vec4 clip = projectionMatrix * viewMatrix * modelMatrix * vec4(anchor.world, 1.0);
+						clip.xy += (uv * 2.0 - 1.0) * uProbePixels * clip.w;
+						gl_Position = clip;
+					}
+				}
 			}
 		`,
 		fragmentShader: /* glsl */ `
+			uniform float uProbe;
 			uniform sampler2D uMap;
 			uniform vec3 uSunDirection;
 			uniform vec3 uSunColor;
@@ -228,6 +246,10 @@ export function createFoliageMaterial(map: CanvasTexture, kind: FoliageKind): Sh
 			varying vec3 vWorldPos;
 			#include <fog_pars_fragment>
 			void main() {
+				if (uProbe >= 0.0) {
+					gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+					return;
+				}
 				vec4 tex = texture2D(uMap, vUv);
 				// A hard cut. Alpha to coverage drew a pale rim around every dark leaf (Chrome, ANGLE on Metal).
 				if (tex.a < 0.5) discard;

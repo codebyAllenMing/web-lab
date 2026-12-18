@@ -46,6 +46,23 @@ export function snowfall(year: number): number {
 	return smoothstep(0.72, 0.75, year) * (1 - smoothstep(0.92, 0.95, year));
 }
 
+/**
+ * The summer evening, in film mode only (free mode has no cut to hide its end behind: NOTES.md). It falls slowly as a
+ * golden hour, the sun lowering and warming through the whole "into the light" shot and no further, so the cut to
+ * the fireflies lands on an evening that is already there and the fireflies shot has one light throughout. It ends
+ * at once, at the cut from "fireflies" to "turning" (film.ts uses these numbers for those shots): the jump from
+ * evening back to day is hidden in the cut, never shown inside a shot.
+ */
+export const summerEvening = {
+	falls: [0.31, 0.375],
+	ends: 0.455,
+} as const;
+
+/** How far the light is from the summer day to the summer evening: 0 to 1. Always 0 in free mode. */
+export function dusk(year: number): number {
+	return year < summerEvening.ends ? smoothstep(summerEvening.falls[0], summerEvening.falls[1], year) : 0;
+}
+
 /** How far the light of the leaves has moved from the full summer crown to the thinned autumn crown. */
 export function leafLightBlend(year: number): number {
 	return smoothstep(0.42, 0.62, year);
@@ -90,6 +107,16 @@ export const timing = {
 		/** Under the snow (snowOnGround rises from 0.745 to 0.8). */
 		gone: [0.745, 0.775],
 		goneLength: 0.02,
+	},
+	/**
+	 * Fireflies, each at its own time: out once it is dark (dusk is 1 from 0.375), more of them as the
+	 * evening goes on; home again before the cut that ends the evening, thinning out first.
+	 */
+	firefly: {
+		out: [0.385, 0.42],
+		home: [0.425, 0.45],
+		/** Fading in or out over this, about 0.2 s. */
+		fadeLength: 0.003,
 	},
 	/** Leaves that let go before this are no longer part of the crown whose shade autumn uses. */
 	autumnCrownAfter: 0.6,

@@ -25,6 +25,7 @@ import {
 	type WebGLRenderer,
 	type WebGLRenderTarget,
 } from "three";
+import { summerEvening } from "@/scene/calendar";
 import { AUREOLE, createSkyMaterial, skyRadiance } from "@/scene/landscape";
 import { createEnvironment, type Environment, environmentAt } from "@/scene/seasons";
 
@@ -35,14 +36,14 @@ const STEPS = 6000;
 
 export type SkyEnvironment = {
 	/** Sets `scene.environment` for `year`; renders a new one only when the key changes. */
-	update: (year: number) => void;
-	/** Number of keys in a year, and how many times one was rendered since the start. */
+	update: (year: number, withEvening: boolean) => void;
+	/** Number of keys in a year (with the evening, film mode), and how many times one was rendered since the start. */
 	keys: number;
 	renders: () => number;
 	/** Milliseconds of the last render (CPU side, the GPU work is not waited for). */
 	lastMs: () => number;
 	/** Renders the environment of `year` again regardless of the key; for measuring. */
-	force: (year: number) => void;
+	force: (year: number, withEvening?: boolean) => void;
 	dispose: () => void;
 };
 
@@ -57,14 +58,18 @@ function signature(env: Environment): number[] {
 	return values;
 }
 
-function placeKeys(): number[] {
+/**
+ * One set of keys per mode: free mode has no evening. The evening ends at once (calendar.ts); a key is put exactly
+ * there, or the frames between that moment and the next step of the walk kept the evening's light.
+ */
+function placeKeys(withEvening: boolean): number[] {
 	const env = createEnvironment();
 	const keys = [0];
-	let key = signature(environmentAt(0, env));
+	let key = signature(environmentAt(0, env, withEvening));
 	let keyDirection = env.sunDirection.clone();
 	for (let i = 1; i < STEPS; i++) {
 		const year = i / STEPS;
-		const now = signature(environmentAt(year, env));
+		const now = signature(environmentAt(year, env, withEvening));
 		let change = env.sunDirection.angleTo(keyDirection);
 		for (let k = 0; k < now.length; k++) change = Math.max(change, Math.abs(now[k] - key[k]));
 		if (change > THRESHOLD) {
@@ -72,6 +77,10 @@ function placeKeys(): number[] {
 			key = now;
 			keyDirection = env.sunDirection.clone();
 		}
+	}
+	if (withEvening && !keys.includes(summerEvening.ends)) {
+		keys.push(summerEvening.ends);
+		keys.sort((a, b) => a - b);
 	}
 	return keys;
 }
@@ -115,18 +124,19 @@ export function createSkyEnvironment(renderer: WebGLRenderer, scene: Scene): Sky
 	const cube = new WebGLCubeRenderTarget(256, { type: HalfFloatType, generateMipmaps: true });
 	const cubeCamera = new CubeCamera(0.1, 100, cube);
 	let pmremTarget: WebGLRenderTarget | null = null;
-	const keys = placeKeys();
+	const keySets = { free: placeKeys(false), film: placeKeys(true) };
 	const env = createEnvironment();
 	const average = new Color();
 	const target = new Color();
 
 	let current = -1;
+	let currentSet: number[] | null = null;
 	let renders = 0;
 	let lastMs = 0;
 
-	const render = (year: number) => {
+	const render = (year: number, withEvening: boolean) => {
 		const start = performance.now();
-		environmentAt(year, env);
+		environmentAt(year, env, withEvening);
 		u.uZenith.value.copy(env.zenith);
 		u.uHorizon.value.copy(env.horizon);
 		u.uSunDirection.value.copy(env.sunDirection);
@@ -147,7 +157,8 @@ export function createSkyEnvironment(renderer: WebGLRenderer, scene: Scene): Sky
 	};
 
 	return {
-		update: (year) => {
+		update: (year, withEvening) => {
+			const keys = withEvening ? keySets.film : keySets.free;
 			// The last key at or before the year.
 			let lo = 0;
 			let hi = keys.length - 1;
@@ -156,16 +167,17 @@ export function createSkyEnvironment(renderer: WebGLRenderer, scene: Scene): Sky
 				if (keys[mid] <= year) lo = mid;
 				else hi = mid - 1;
 			}
-			if (lo === current) return;
+			if (lo === current && keys === currentSet) return;
 			current = lo;
-			render(keys[lo]);
+			currentSet = keys;
+			render(keys[lo], withEvening);
 		},
-		keys: keys.length,
+		keys: keySets.film.length,
 		renders: () => renders,
 		lastMs: () => lastMs,
-		force: (year) => {
+		force: (year, withEvening = true) => {
 			current = -1;
-			render(year);
+			render(year, withEvening);
 		},
 		dispose: () => {
 			pmremTarget?.dispose();

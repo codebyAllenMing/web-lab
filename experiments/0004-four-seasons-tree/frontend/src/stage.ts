@@ -45,9 +45,10 @@ import {
 	updateFoliage,
 } from "@/scene/foliage-material";
 import { createSkyEnvironment } from "@/scene/environment";
-import { filmCuts, placeFilmCamera } from "@/scene/film";
+import { filmCuts, placeFilmCamera, setFollowedLeaf, windAt } from "@/scene/film";
+import { createFireflies, type Fireflies } from "@/scene/fireflies";
 import { AUREOLE, createGround, createSky } from "@/scene/landscape";
-import { createPost } from "@/scene/post";
+import { createPost, defaultPost, type PostSettings } from "@/scene/post";
 import { createEnvironment, environmentAt } from "@/scene/seasons";
 import { quads, SNOWFLAKES } from "@/scene/sizes";
 import { createSnowfall, type Snowfall } from "@/scene/snowfall";
@@ -57,7 +58,7 @@ import {
 	createLeafTexture,
 	createPetalTexture,
 } from "@/scene/textures";
-import type { TimedSet } from "@/scene/timetable";
+import { type FollowedItem, itemPosition, type TimedSet } from "@/scene/timetable";
 import type { TimetableRequest, TimetableResult } from "@/scene/timetable.worker";
 import { growTree } from "@/scene/tree";
 import { buildTubes, buildTwigs } from "@/scene/tree-geometry";
@@ -110,6 +111,15 @@ export type FilmSample = {
 	keep: { at: [number, number]; inFront: boolean }[];
 };
 
+export type LeafProbe = {
+	seconds: number;
+	index: number;
+	cpu: [number, number];
+	gpu: [number, number] | null;
+	/** Pixels of the probe square found. */
+	pixels: number;
+};
+
 export type HdrResult = {
 	/** Linear-light luminance of the current frame before tone mapping. */
 	max: number;
@@ -142,6 +152,11 @@ export type Stage = {
 	/** Measurement: film mode's camera at moments of the timeline (seconds), without drawing. */
 	filmTrack: (seconds: number[]) => FilmSample[];
 	/**
+	 * Measurement: the followed leaf at a moment of the timeline, where the CPU puts it and where the GPU draws it,
+	 * in pixels of the drawing buffer (null if not drawn or not followed).
+	 */
+	probeLeaf: (seconds: number) => LeafProbe | null;
+	/**
 	 * One timeline for a video: seconds from the first growth, `GROW_SECONDS` of growth and then the year. Pauses
 	 * the clock, so every frame of an export is exactly the moment asked for.
 	 */
@@ -165,6 +180,8 @@ const GLOW_HDR = 3;
 const SUN_DISC = 12;
 /** Snowflakes in HDR: white enough after ACES to stand out against a winter sky, and only just over the threshold. */
 const FLAKE_HDR = 1.25;
+/** Fireflies out on a summer evening. */
+const FIREFLIES = 260;
 
 const kinds = {
 	leaf: {
@@ -292,6 +309,10 @@ export function createStage(
 	const foliageGroup = new Group();
 	scene.add(treeGroup, foliageGroup);
 	let snowfall: Snowfall | null = null;
+	let leafMesh: InstancedMesh | null = null;
+	let leafSet: TimedSet | null = null;
+	let followedLeaf: FollowedItem | null = null;
+	let fireflies: Fireflies | null = null;
 
 	const clearGroup = (group: Group) => {
 		for (const child of group.children) {
@@ -302,7 +323,7 @@ export function createStage(
 	};
 
 	const addTimed = (set: TimedSet, geometry: BufferGeometry, material: ShaderMaterial, depth?: ShaderMaterial) => {
-		if (set.count === 0) return;
+		if (set.count === 0) return null;
 		// The geometry is shared; the instance data lives on a clone.
 		const g = geometry.clone();
 		g.setAttribute("aTintA", new InstancedBufferAttribute(set.tintA, 3));
@@ -322,6 +343,47 @@ export function createStage(
 			mesh.customDepthMaterial = depth;
 		}
 		foliageGroup.add(mesh);
+		return mesh;
+	};
+
+	/**
+	 * The leaf film mode follows: one that lets go at 0.655 to 0.662 (a second into the "one leaf" shot), high and
+	 * near the edge of the crown (a long fall, the camera outside the crown), yellow or orange rather than red (a red
+	 * leaf was lost among the others, on the tree and on the ground), and swinging little. The same leaf for the
+	 * same seed.
+	 */
+	const chooseLeaf = (set: TimedSet, spread: number): FollowedItem | null => {
+		let best = -1;
+		let bestScore = -Infinity;
+		for (let i = 0; i < set.count; i++) {
+			const letGo = set.times[i * 4 + 2];
+			if (letGo < 0.655 || letGo > 0.662) continue;
+			const x = set.matrices[i * 16 + 12];
+			const y = set.matrices[i * 16 + 13];
+			const z = set.matrices[i * 16 + 14];
+			if (y / set.fall[i * 4] > 1.8) continue; // a fall of at most 1.8 s, so it lands within the shot
+			const r = set.tintB[i * 3];
+			const g = set.tintB[i * 3 + 1];
+			const b = set.tintB[i * 3 + 2];
+			const brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			const score = y / treeHeight + (1.5 * Math.hypot(x, z)) / spread + 6 * brightness - set.fall[i * 4 + 1];
+			if (score > bestScore) {
+				bestScore = score;
+				best = i;
+			}
+		}
+		if (best < 0) return null;
+		const m = set.matrices;
+		return {
+			index: best,
+			anchor: new Vector3(m[best * 16 + 12], m[best * 16 + 13], m[best * 16 + 14]),
+			letGo: set.times[best * 4 + 2],
+			speed: set.fall[best * 4],
+			swing: set.fall[best * 4 + 1],
+			hz: set.fall[best * 4 + 2],
+			w: set.fall[best * 4 + 3],
+			drift: kinds.leaf.drift,
+		};
 	};
 
 	let ready = false;
@@ -336,7 +398,10 @@ export function createStage(
 		if (result.id !== requestId) return;
 		ready = true;
 		clearGroup(foliageGroup);
-		addTimed(result.leaves, geometries.leaf, materials.leaf, depths.leaf);
+		leafMesh = addTimed(result.leaves, geometries.leaf, materials.leaf, depths.leaf);
+		leafSet = result.leaves;
+		followedLeaf = chooseLeaf(result.leaves, treeSpread);
+		setFollowedLeaf(followedLeaf);
 		addTimed(result.blossoms, geometries.blossom, materials.blossom, depths.blossom);
 		addTimed(result.petals, geometries.petal, materials.petal);
 		if (stats) {
@@ -363,8 +428,11 @@ export function createStage(
 	let lastYearForCamera = 0;
 	let mode: CameraMode = "free";
 	let treeHeight = 7;
+	let treeSpread = 7;
 	/** The film shot's aperture this frame (0 in free mode, or without post-processing). */
 	let aperture = 0;
+	/** Post-processing in film mode: grain and a stronger vignette, the rest per shot. */
+	const filmLook: PostSettings = { ...defaultPost, vignette: 0.28, grain: 0.035 };
 	// The free camera while film mode has it, to give back.
 	const freeCamera = { position: new Vector3(), target: new Vector3(), fov: 40 };
 
@@ -387,6 +455,10 @@ export function createStage(
 			scene.remove(snowfall.points);
 			snowfall.dispose();
 		}
+		if (fireflies) {
+			scene.remove(fireflies.points);
+			fireflies.dispose();
+		}
 		const start = performance.now();
 		const tree = growTree(seed);
 		const tubes = buildTubes(tree);
@@ -400,9 +472,16 @@ export function createStage(
 		treeGroup.add(trunk, new LineSegments(twigs, bark.twigMaterial));
 		controls.target.set(0, tree.height * 0.45, 0);
 		treeHeight = tree.height;
+		treeSpread = tree.spread;
+		leafMesh = null;
+		leafSet = null;
+		followedLeaf = null;
+		setFollowedLeaf(null);
 
 		snowfall = createSnowfall(SNOWFLAKES, seed, textures.flake, usePost ? FLAKE_HDR : 1);
 		scene.add(snowfall.points);
+		fireflies = createFireflies(FIREFLIES, seed, tree.spread);
+		scene.add(fireflies.points);
 
 		ready = false;
 		requestId++;
@@ -442,7 +521,9 @@ export function createStage(
 	};
 
 	const applyYear = () => {
-		environmentAt(year, env);
+		// The summer evening only in film mode, whose cuts hide its end (calendar.ts).
+		const evening = mode === "film";
+		environmentAt(year, env, evening);
 		(scene.background as Color).copy(env.horizon);
 		fog.color.copy(env.horizon);
 		fog.near = env.fogNear;
@@ -457,7 +538,7 @@ export function createStage(
 			skyUniforms.uAureole.value.copy(env.sunColor).multiplyScalar(AUREOLE * sunlight);
 			skyUniforms.uDisc.value.copy(env.sunColor).multiplyScalar(SUN_DISC * env.sunIntensity);
 		}
-		skyEnvironment?.update(year);
+		skyEnvironment?.update(year, evening);
 		(ground.material as MeshStandardMaterial).color.copy(env.ground);
 		hemi.color.copy(env.skyLight);
 		hemi.groundColor.copy(env.ground);
@@ -480,6 +561,7 @@ export function createStage(
 		// 6 px they had too little light to show once spread over a disc.
 		const height = renderer.getDrawingBufferSize(drawingSize).y;
 		snowfall?.update(year, snowfallAt(year), pixelsPerUnit, aperture > 0 ? 0.04 * height : undefined);
+		fireflies?.update(year, evening, pixelsPerUnit, renderer.getPixelRatio());
 	};
 
 	/**
@@ -500,11 +582,21 @@ export function createStage(
 			const film = placeFilmCamera(camera, treeHeight, growing, growSeconds, GROW_SECONDS, year);
 			aperture = film.aperture;
 			post?.setFocus(film.focus, film.aperture);
+			// The shot's light and grade; grain new every 1/30 s of the timeline, so a frame is still the clock's.
+			const seconds = growing ? growSeconds : GROW_SECONDS + year * YEAR_SECONDS;
+			filmLook.exposure = 2 ** film.look.exposure;
+			filmLook.warmth = film.look.warmth;
+			filmLook.saturation = film.look.saturation;
+			filmLook.contrast = film.look.contrast;
+			filmLook.bloomStrength = film.look.bloom;
+			filmLook.grainFrame = Math.floor(seconds * 30);
+			post?.apply(filmLook);
 			lastYearForCamera = year;
 			return;
 		}
 		aperture = 0;
 		post?.setFocus(0, 0);
+		post?.apply(defaultPost);
 		turnCamera();
 		controls.update();
 	};
@@ -625,6 +717,55 @@ export function createStage(
 		return result;
 	};
 
+	// The followed leaf alone, drawn by the GPU as a square on the anchor animate() computes, against the CPU formula.
+	const probeLeaf = (seconds: number): LeafProbe | null => {
+		if (!leafMesh || !leafSet || !followedLeaf) return null;
+		const size = renderer.getDrawingBufferSize(new Vector2());
+		const target = new WebGLRenderTarget(size.x, size.y);
+		const u = materials.leaf.uniforms;
+		u.uProbe.value = followedLeaf.index;
+		u.uProbePixels.value.set(6 / size.x, 6 / size.y);
+		// Only the leaves: on a layer of their own for this render. The background colour is drawn on any layer.
+		const background = scene.background;
+		scene.background = null;
+		leafMesh.layers.enable(1);
+		camera.layers.set(1);
+		renderer.setRenderTarget(target);
+		renderer.setClearColor(0x000000, 1);
+		renderer.clear();
+		renderer.render(scene, camera);
+		const data = new Uint8Array(size.x * size.y * 4);
+		renderer.readRenderTargetPixels(target, 0, 0, size.x, size.y, data);
+		renderer.setRenderTarget(null);
+		camera.layers.set(0);
+		leafMesh.layers.disable(1);
+		scene.background = background;
+		u.uProbe.value = -1;
+		target.dispose();
+		let sx = 0;
+		let sy = 0;
+		let n = 0;
+		for (let y = 0; y < size.y; y++) {
+			for (let x = 0; x < size.x; x++) {
+				const i = (y * size.x + x) * 4;
+				if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) {
+					sx += x + 0.5;
+					sy += size.y - y - 0.5; // rows are read bottom up
+					n++;
+				}
+			}
+		}
+		const wind = windAt(new Vector3(), year);
+		const point = itemPosition(new Vector3(), followedLeaf, year, wind, true).project(camera);
+		return {
+			seconds,
+			index: followedLeaf.index,
+			cpu: [((point.x + 1) / 2) * size.x, ((1 - point.y) / 2) * size.y],
+			gpu: n ? [sx / n, sy / n] : null,
+			pixels: n,
+		};
+	};
+
 	// The scene alone into a half-float target, read back: what reaches the bloom's threshold.
 	const hdr = (): HdrResult => {
 		const size = renderer.getDrawingBufferSize(drawingSize);
@@ -716,6 +857,21 @@ export function createStage(
 		isReady: () => ready,
 		bench,
 		hdr,
+		probeLeaf: (seconds) => {
+			// The moment, as setTimeline sets it, and the camera for it.
+			const wasPlaying = playing;
+			playing = false;
+			const inGrowth = seconds < GROW_SECONDS;
+			growing = inGrowth;
+			growSeconds = inGrowth ? Math.max(0, seconds) : GROW_SECONDS;
+			year = inGrowth ? 0 : ((seconds - GROW_SECONDS) / YEAR_SECONDS) % 1;
+			placeCamera();
+			applyYear();
+			camera.updateMatrixWorld();
+			const result = probeLeaf(seconds);
+			playing = wasPlaying;
+			return result;
+		},
 		dispose: () => {
 			renderer.setAnimationLoop(null);
 			worker.terminate();
@@ -724,6 +880,7 @@ export function createStage(
 			clearGroup(treeGroup);
 			clearGroup(foliageGroup);
 			snowfall?.dispose();
+		fireflies?.dispose();
 			for (const mesh of [sky, ground]) {
 				mesh.geometry.dispose();
 				(mesh.material as ShaderMaterial | MeshStandardMaterial).dispose();

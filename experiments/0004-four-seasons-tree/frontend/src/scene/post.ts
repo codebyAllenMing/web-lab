@@ -41,6 +41,13 @@ export type PostSettings = {
 	exposure: number;
 	/** How much darker the corners are, 0 to 1. */
 	vignette: number;
+	/** Grade, after tone mapping: −1 cool to 1 warm; 1 = unchanged saturation and contrast. */
+	warmth: number;
+	saturation: number;
+	contrast: number;
+	/** Film grain: strength (0 = none), and the frame it belongs to (a number from the clock). */
+	grain: number;
+	grainFrame: number;
 };
 
 export const defaultPost: PostSettings = {
@@ -50,6 +57,11 @@ export const defaultPost: PostSettings = {
 	bloomRadius: 0.5,
 	exposure: 1,
 	vignette: 0.22,
+	warmth: 0,
+	saturation: 1,
+	contrast: 1,
+	grain: 0,
+	grainFrame: 0,
 };
 
 export type Post = {
@@ -74,6 +86,12 @@ const finishMaterial = () =>
 			toneMappingExposure: { value: 1 },
 			uVignette: { value: 0 },
 			uAspect: { value: 1 },
+			uWarmth: { value: 0 },
+			uSaturation: { value: 1 },
+			uContrast: { value: 1 },
+			uGrain: { value: 0 },
+			uGrainFrame: { value: 0 },
+			uGrainPixel: { value: 1 },
 		},
 		vertexShader: /* glsl */ `
 			precision highp float;
@@ -92,17 +110,41 @@ const finishMaterial = () =>
 			uniform sampler2D tDiffuse;
 			uniform float uVignette;
 			uniform float uAspect;
+			uniform float uWarmth;
+			uniform float uSaturation;
+			uniform float uContrast;
+			uniform float uGrain;
+			uniform float uGrainFrame;
+			uniform float uGrainPixel;
 			varying vec2 vUv;
+			float hash(vec2 p) {
+				vec3 q = fract(vec3(p.xyx) * 0.1031);
+				q += dot(q, q.yzx + 33.33);
+				return fract((q.x + q.y) * q.z);
+			}
 			#include <tonemapping_pars_fragment>
 			#include <colorspace_pars_fragment>
 			void main() {
 				vec4 color = texture2D(tDiffuse, vUv);
 				color.rgb = ACESFilmicToneMapping(color.rgb);
+				// White balance and saturation in display-linear light.
+				color.rgb *= vec3(1.0 + 0.1 * uWarmth, 1.0, 1.0 - 0.12 * uWarmth);
+				float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+				color.rgb = max(mix(vec3(luma), color.rgb, uSaturation), 0.0);
 				// After tone mapping, in display-linear light: the corners darken by the same share at any exposure.
 				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
 				float r = length(p) / length(vec2(uAspect, 1.0) * 0.5);
 				color.rgb *= 1.0 - uVignette * smoothstep(0.35, 1.0, r);
 				color = sRGBTransferOETF(vec4(color.rgb, 1.0));
+				// Contrast as an S-curve in display values: above 1 toward smoothstep, below 1 toward flat.
+				color.rgb = clamp(color.rgb, 0.0, 1.0);
+				color.rgb = mix(color.rgb, color.rgb * color.rgb * (3.0 - 2.0 * color.rgb), uContrast - 1.0);
+				// Grain: new every frame of the clock, in CSS pixels, strongest in the mid-tones.
+				vec2 cell = floor(gl_FragCoord.xy / uGrainPixel);
+				vec2 frame = uGrainFrame * vec2(17.31, 91.73);
+				float grain = hash(cell + frame) + hash(cell * 1.7 + frame.yx) - 1.0;
+				float display = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+				color.rgb += grain * uGrain * (0.3 + 2.8 * display * (1.0 - display));
 				// A fixed dither of ±half a level against banding in the sky (R11F keeps 6 bits of mantissa).
 				// The same in every frame: a still is still a function of the clock.
 				float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -111,6 +153,12 @@ const finishMaterial = () =>
 		`,
 	});
 
+/**
+ * Rows the blur is computed at when the picture has more than 1080 (DPR 2 on a laptop): 720. At up to 1080 rows (DPR
+ * 1, a 1080p video) it runs at full size. Playing film mode at DPR 2, frames over 20 ms of 600 went from 74 to 109
+ * down to 0 to 17 (NOTES, film stage 3). Only the blurred parts are softer; the sharp picture stays full size.
+ */
+const DOF_ROWS = 720;
 /** The widest blur, and the step of the sampling spiral, in pixels of a 1080-pixel-high frame. */
 const DOF_MAX = 14;
 const DOF_STEP = 1.2;
@@ -191,7 +239,7 @@ const dofMaterial = () =>
 		`,
 	});
 
-/** The blurred picture (at most 1080 rows) where there is blur, the sharp full-size one elsewhere. */
+/** The blurred picture (see DOF_ROWS) where there is blur, the sharp full-size one elsewhere. */
 const dofCompositeMaterial = () =>
 	new ShaderMaterial({
 		name: "DepthOfFieldComposite",
@@ -230,8 +278,8 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, camera: Perspe
 	// Either a plain copy or the depth of field, into the composer's buffer.
 	const copy = new TexturePass(sceneTarget.texture);
 	composer.addPass(copy);
-	// The blur itself runs at no more than 1080 rows: its cost is per pixel (82 samples each), and at DPR 2 it cost
-	// 25 to 35 ms a frame at full size. A 1080p video gets it at full size.
+	// The blur runs at fewer rows than a large picture (DOF_ROWS): its cost is per pixel (82 samples each), and at
+	// DPR 2 it cost 25 to 35 ms a frame at full size. A 1080p video gets it at full size.
 	const dofTarget = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
 	const dofBlur = new FullScreenQuad(dofMaterial());
 	const dofUniforms = (dofBlur.material as ShaderMaterial).uniforms;
@@ -253,8 +301,14 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, camera: Perspe
 		(bloom.highPassUniforms as Record<string, IUniform>).smoothWidth.value = s.bloomKnee;
 		bloom.strength = s.bloomStrength;
 		bloom.radius = s.bloomRadius;
-		finish.uniforms.toneMappingExposure.value = s.exposure;
-		finish.uniforms.uVignette.value = s.vignette;
+		const u = finish.uniforms;
+		u.toneMappingExposure.value = s.exposure;
+		u.uVignette.value = s.vignette;
+		u.uWarmth.value = s.warmth;
+		u.uSaturation.value = s.saturation;
+		u.uContrast.value = s.contrast;
+		u.uGrain.value = s.grain;
+		u.uGrainFrame.value = s.grainFrame % 4096;
 	};
 	apply(defaultPost);
 
@@ -283,10 +337,11 @@ export function createPost(renderer: WebGLRenderer, scene: Scene, camera: Perspe
 			sceneTarget.setSize(width * pixelRatio, height * pixelRatio);
 			// The blur is set in pixels of a 1080-high frame: the same picture at any size.
 			dofUniforms.uPixel.value.set(1 / (1080 * (width / Math.max(height, 1))), 1 / 1080);
-			const rows = Math.min(height * pixelRatio, 1080);
+			const rows = height * pixelRatio > 1080 ? DOF_ROWS : height * pixelRatio;
 			dofTarget.setSize(Math.round((width * pixelRatio * rows) / (height * pixelRatio)), Math.round(rows));
 			dof.uniforms.uBlurPixels.value = (DOF_MAX * rows) / 1080;
 			finish.uniforms.uAspect.value = width / Math.max(height, 1);
+			finish.uniforms.uGrainPixel.value = pixelRatio;
 		},
 		apply,
 		dispose: () => {

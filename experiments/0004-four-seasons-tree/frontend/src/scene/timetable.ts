@@ -48,6 +48,49 @@ function landing(x: number, y: number, z: number, speed: number, swing: number, 
 	return { x: x + dx * drift * t - dz * s, z: z + dz * drift * t + dx * s, seconds: t };
 }
 
+/** One item's numbers, enough to follow it on the CPU (film mode follows a leaf). */
+export type FollowedItem = {
+	index: number;
+	anchor: Vector3;
+	letGo: number;
+	speed: number;
+	swing: number;
+	hz: number;
+	/** The item's random number (drift direction, spin). */
+	w: number;
+	/** Metres per second the wind carries it sideways while it falls (the kind's drift). */
+	drift: number;
+};
+
+/**
+ * Where an item's anchor is at `year`: the position part of `animate()` in foliage-material.ts, the same formula
+ * (checked against the GPU in NOTES: film, stage 3). `wind` is the shader's uWind for that moment. With `swinging`
+ * false, the path without the swing from side to side (the line the film camera follows).
+ */
+export function itemPosition(out: Vector3, item: FollowedItem, year: number, wind: Vector3, swinging = true): Vector3 {
+	const { anchor } = item;
+	const s = (year - item.letGo) * YEAR_SECONDS;
+	const fallTime = Math.max(anchor.y, 0) / item.speed;
+	out.copy(anchor);
+	if (s < 0) {
+		// On the twig, swaying with the wind: whole cycles per year.
+		const phase = anchor.x * 0.9 + anchor.y * 0.4 + anchor.z * 0.7;
+		const sway = Math.sin(2 * Math.PI * 40 * year + phase) + 0.4 * Math.sin(2 * Math.PI * 97 * year + phase * 2.3);
+		return out.addScaledVector(wind, 0.05 * sway * Math.min(1, Math.max(0.2, anchor.y / 6)));
+	}
+	const t = Math.min(s, fallTime);
+	const a = (item.w - 0.5) * 1.2;
+	const [d0, d1] = DRIFT_DIRECTION;
+	const dx = Math.cos(a) * d0 - Math.sin(a) * d1;
+	const dz = Math.sin(a) * d0 + Math.cos(a) * d1;
+	const side = swinging ? item.swing * Math.sin(2 * Math.PI * item.hz * t) : 0;
+	out.x += dx * item.drift * t - dz * side;
+	out.z += dz * item.drift * t + dx * side;
+	out.y -= item.speed * t;
+	if (s >= fallTime) out.y = 0.004 + item.w * 0.006;
+	return out;
+}
+
 function allocate(count: number): TimedSet {
 	return {
 		count,

@@ -2,7 +2,7 @@
 // rows around it blended (colours gamma-encoded), with snow on the ground on top.
 
 import { Color, SRGBColorSpace, Vector3 } from "three";
-import { type Season, seasonYear, smoothstep, snowOnGround } from "@/scene/calendar";
+import { dusk, type Season, seasonYear, smoothstep, snowOnGround } from "@/scene/calendar";
 
 export type Environment = {
 	zenith: Color;
@@ -87,6 +87,24 @@ export const seasons: Record<Season, Environment> = {
 
 export const SNOW_GROUND = new Color("#e6ebf0");
 
+/**
+ * A summer evening, laid over the season's light by `dusk` (calendar.ts). The sun low in the west-north-west: 10°, not
+ * lower, or the crown's shadow (some 40 m long) runs past the far plane of the shadow camera.
+ */
+const evening: Environment = {
+	zenith: new Color("#2c3d6e"),
+	horizon: new Color("#e8a070"),
+	ground: new Color("#4f6a2e"),
+	skyLight: new Color("#8e8cb0"),
+	sunColor: new Color("#ff9a52"),
+	sunIntensity: 1.3,
+	sunDirection: sunAt(10, -78),
+	hemiIntensity: 0.55,
+	fogNear: 26,
+	fogFar: 150,
+	wind: 0.15,
+};
+
 const order: Season[] = ["spring", "summer", "autumn", "winter"];
 
 /** Linear RGB a→b at t, blended gamma-encoded: in linear light the last steps toward a dark colour flicker. */
@@ -112,8 +130,11 @@ export function createEnvironment(): Environment {
 	};
 }
 
-/** Writes the environment at `year` into `out` (no allocation per frame for the vectors and colours it holds). */
-export function environmentAt(year: number, out: Environment): Environment {
+/**
+ * Writes the environment at `year` into `out` (no allocation per frame for the vectors and colours it holds). With
+ * `withEvening` (film mode), the summer evening is laid over it.
+ */
+export function environmentAt(year: number, out: Environment, withEvening: boolean): Environment {
 	// Find the two season rows around `year`, cyclically.
 	let i = order.length - 1;
 	for (let k = 0; k < order.length; k++) if (year >= seasonYear[order[k]]) i = k;
@@ -141,5 +162,20 @@ export function environmentAt(year: number, out: Environment): Environment {
 	out.fogNear = a.fogNear + (b.fogNear - a.fogNear) * t;
 	out.fogFar = a.fogFar + (b.fogFar - a.fogFar) * t;
 	out.wind = a.wind + (b.wind - a.wind) * t;
+
+	const d = withEvening ? dusk(year) : 0;
+	if (d > 0) {
+		mixColor(out.zenith, out.zenith, evening.zenith, d);
+		mixColor(out.horizon, out.horizon, evening.horizon, d);
+		mixColor(out.ground, out.ground, evening.ground, d);
+		mixColor(out.skyLight, out.skyLight, evening.skyLight, d);
+		mixColor(out.sunColor, out.sunColor, evening.sunColor, d);
+		out.sunIntensity += (evening.sunIntensity - out.sunIntensity) * d;
+		out.sunDirection.lerp(evening.sunDirection, d).normalize();
+		out.hemiIntensity += (evening.hemiIntensity - out.hemiIntensity) * d;
+		out.fogNear += (evening.fogNear - out.fogNear) * d;
+		out.fogFar += (evening.fogFar - out.fogFar) * d;
+		out.wind += (evening.wind - out.wind) * d;
+	}
 	return out;
 }

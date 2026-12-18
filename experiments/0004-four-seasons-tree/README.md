@@ -22,7 +22,8 @@ pnpm dev        # https://localhost:30004/
 Needs the shared certificate once (`./lab setup` at the repo root). URL parameters: `?seed=N` picks the tree,
 `?year=0.36&play=0` shows a still of that moment, `?grow=0` skips the opening growth, `?turn=0` keeps the camera still,
 `?post=0` renders without post-processing (bloom, vignette, sky light) as the experiment was closed.
-`?mode=film` (or the film checkbox) hands the camera to a list of shots instead of the mouse.
+`?mode=film` (or the film checkbox) hands the camera to a list of shots instead of the mouse. The summer evening and
+its fireflies are in film mode only: its cuts hide the jump from evening back to day.
 
 The tree grows (9 s), then a year of 60 s runs and repeats while the camera turns once around the tree. Drag to turn
 the camera further, scroll to zoom. The panel steps through trees, pauses, moves through the year with a slider,
@@ -55,5 +56,6 @@ code was copied. Details, measurements and decisions in `NOTES.md`.
 ## Status
 
 Done: all six planned steps, and a video export added after closing. After closing, a film mode is being added in
-three stages (NOTES, "Film"); stages 1 (post-processing, the sky's light) and 2 (film mode, shots, depth of field) are done. Not done: fireflies at dusk, wind on the branches themselves (only the leaves move),
+three stages (NOTES, "Film"); stages 1 (post-processing, the sky's light), 2 (film mode, shots, depth of field) and 3 (a followed leaf,
+fireflies at summer dusk, light and grade per shot, grain) are done. Not done: wind on the branches themselves (only the leaves move),
 sound. Measured only in headless Chrome on one machine.
