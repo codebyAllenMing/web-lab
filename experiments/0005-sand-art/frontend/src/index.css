@@ -1,0 +1,84 @@
+html,
+body,
+#root {
+	margin: 0;
+	height: 100%;
+	background: #030202;
+	overflow: hidden;
+}
+
+.lightbox {
+	position: fixed;
+	inset: 0;
+	width: 100vw;
+	height: 100vh;
+	display: block;
+	/* Touch draws in the sand instead of scrolling or zooming. */
+	touch-action: none;
+	/* The hand's silhouette is the cursor. */
+	cursor: none;
+}
+
+.panel,
+.panel-toggle {
+	position: fixed;
+	top: 10px;
+	right: 10px;
+	font: 12px/1.4 ui-monospace, Menlo, monospace;
+	color: #d8cbb8;
+	background: rgba(20, 16, 12, 0.82);
+	border: 1px solid #3a3128;
+	border-radius: 6px;
+}
+
+.panel {
+	width: 270px;
+	padding: 8px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.panel button,
+.panel select,
+.panel-toggle {
+	font: inherit;
+	color: inherit;
+	background: #2a231c;
+	border: 1px solid #4a3f33;
+	border-radius: 4px;
+	padding: 2px 6px;
+	cursor: pointer;
+}
+
+.panel .row {
+	display: grid;
+	grid-template-columns: 64px 1fr 64px;
+	align-items: center;
+	gap: 6px;
+}
+
+.panel .row.head {
+	grid-template-columns: 1fr auto;
+}
+
+.panel .value {
+	text-align: right;
+}
+
+.panel .help {
+	color: #8f816f;
+	font-size: 11px;
+}
+
+.panel .readout {
+	color: #a89a86;
+}
+
+.error {
+	position: fixed;
+	inset: 40% 10% auto;
+	color: #f0b090;
+	font: 14px ui-monospace, Menlo, monospace;
+	text-align: center;
+}

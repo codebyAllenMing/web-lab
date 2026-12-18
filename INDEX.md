@@ -10,9 +10,10 @@
 | 0002 | [numpy-beach-renderer](experiments/0002-numpy-beach-renderer) | 2026-12-12 | `python` `numpy` `rendering` `animation` | done | A fixed camera lets pure NumPy render a lit, animated 3D scene at 320x180 in 0.16 s a frame, and a render matches a reference image only when every part is measured on it and every colour compared by number. |
 | 0003 | [rainy-room](experiments/0003-rainy-room) | 2026-12-16 | `python` `numpy` `rendering` `animation` | done | With a fixed camera and the light split into layers traced once, plain NumPy renders a whole day in a room (sun, seven lamps, rain, a jointed cat) at about 0.24 s a frame, and only the sun needs new shadow rays. |
 | 0004 | [four-seasons-tree](experiments/0004-four-seasons-tree) | 2026-12-17 | `typescript` `threejs` `react` `rendering` `animation` | done | One year number per frame and a timetable per item, computed once, drive 155,000 leaves, blossoms and petals on the GPU at 4 to 8 ms a frame; time-lapse needs its own speeds, and seasons must be timed by what the tree shows. |
+| 0005 | [sand-art](experiments/0005-sand-art) | 2026-12-18 | `typescript` `threejs` `react` `rendering` `simulation` `performance` | in-progress |  |
 
 ## Tag vocabulary
 
 Source: [infra/tags.txt](infra/tags.txt). Only these tags may be used.
 
-`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `threejs` `flutter` `aspnet` `fastapi` `spring` `numpy` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `canvas` `rendering` `web-audio` `animation` `testing` `performance` `ai`
+`dotnet` `python` `java` `node` `typescript` `dart` `react` `vue` `angular` `nextjs` `astro` `svelte` `threejs` `flutter` `aspnet` `fastapi` `spring` `numpy` `pg` `pgvector` `redis` `mssql` `sqlite` `flyway` `dapper` `ef-core` `stored-procedure` `auth` `oauth` `realtime` `signalr` `websocket` `webrtc` `media` `https` `pwa` `css` `canvas` `rendering` `web-audio` `animation` `simulation` `testing` `performance` `ai`

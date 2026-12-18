@@ -51,6 +51,7 @@ canvas
 rendering
 web-audio
 animation
+simulation
 testing
 performance
 ai
