@@ -13,6 +13,10 @@ colours, snow. Learn how one number per frame can drive tens of thousands of thi
 
 ## How to run
 
+Deployed: https://0004-four-seasons-tree.allenmingstudio.com/ (free mode) and
+https://0004-four-seasons-tree.allenmingstudio.com/?mode=film (film mode). Cloudflare Pages builds `frontend/` on
+every push to `main` that touches this folder.
+
 ```
 cd frontend
 pnpm install
